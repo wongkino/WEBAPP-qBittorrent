@@ -1,5 +1,9 @@
 import { jwtVerify, SignJWT } from "jose";
-import { readSessionSecret, type OidcConfig } from "@/lib/auth/config";
+import {
+  isDevAuthBypass,
+  readSessionSecret,
+  type OidcConfig,
+} from "@/lib/auth/config";
 
 export const SESSION_COOKIE = "qb-session";
 export const OIDC_COOKIE = "qb-oidc";
@@ -73,6 +77,9 @@ export async function createSessionToken(
 }
 
 export async function readSession(request: Request): Promise<SessionUser | null> {
+  if (isDevAuthBypass()) {
+    return { sub: "dev", email: "", name: "dev" };
+  }
   const secret = readSessionSecret();
   if (!secret) return null;
   const token = readCookie(request, SESSION_COOKIE);

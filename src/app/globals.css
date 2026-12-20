@@ -252,8 +252,14 @@ html[data-standalone] body {
 /* 行動版：底欄 fixed 疊在底部，不在 tab-panel 預留高度（避免卡片下方黑帶） */
 html.mobile-adaptive .shell--app,
 html[data-standalone] .shell--app {
-  flex: 1 1 auto;
+  flex: 1 0 auto;
+  min-height: auto;
   padding-bottom: 0;
+}
+
+html.mobile-adaptive .shell--app > *,
+html[data-standalone] .shell--app > * {
+  flex-shrink: 0;
 }
 
 /* 可捲動內容才預留底欄空間 */
@@ -648,6 +654,47 @@ html[data-standalone] .rss {
 .fab:active {
   transform: scale(0.92);
   filter: brightness(0.95);
+}
+
+.fab:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+
+.fab--quick {
+  bottom: calc(var(--tab-bar-chrome) + 80px);
+}
+
+.fab__spinner {
+  animation: spin 0.8s linear infinite;
+}
+
+.app-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--tab-bar-chrome) + 148px);
+  z-index: 60;
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: min(86vw, 360px);
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  color: var(--text);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--shadow);
+  font: var(--text-caption);
+  text-align: center;
+}
+
+.app-toast--error {
+  border-color: color-mix(in srgb, var(--danger) 28%, transparent);
+}
+
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
 }
 
 /* 底部 Tab Bar — fixed，不隨內容捲動 */

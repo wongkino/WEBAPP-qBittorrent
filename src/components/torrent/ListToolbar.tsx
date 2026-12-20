@@ -25,8 +25,6 @@ const SORT_KEYS: SortKey[] = [
   "added_on",
   "name",
   "progress",
-  "dlspeed",
-  "upspeed",
   "size",
   "eta",
 ];

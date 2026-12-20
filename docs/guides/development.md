@@ -17,6 +17,7 @@ npm run dev:docker
 
 - qB 在本機宿主：URL 用 `http://host.docker.internal:<port>`
 - 停止：`npm run dev:docker:down`
+- 測試版（`npm run dev`／`npm run dev:docker`）略過 Pocket ID，不必填 OIDC。仍需正確的 `QBITTORRENT_*` 才能連上 qBittorrent。
 
 ## Scripts
 

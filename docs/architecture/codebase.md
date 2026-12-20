@@ -32,6 +32,7 @@ qbittorrent-web-app/
 |------|------|
 | `page.tsx`、`layout.tsx`、`globals.css` | 頁面與樣式 |
 | `api/auth/*/route.ts` | Pocket ID 登入、callback、session、登出 |
+| `api/settings/route.ts` | 語系、主題、快速加入分類 |
 | `api/qb/(torrent)/*/route.ts` | 種子 API（7 個；`(torrent)` 僅分組，不影響 URL） |
 | `api/qb/rss/*/route.ts` | RSS API（5 個） |
 
@@ -46,7 +47,7 @@ qbittorrent-web-app/
 | `torrent/` | 下載列表、表單、工具列、分類 |
 | `rss/` | RssPanel |
 | `state/` | Loading、Empty、Offline |
-| `settings/` | 主題、語系、PWA 提示 |
+| `settings/` | 設定面板、主題、語系、PWA 提示 |
 | `ui/` | Sheet、icons、I18nProvider |
 | `boot/` | SafeArea、Theme、Service Worker 啟動腳本 |
 
@@ -59,7 +60,8 @@ qbittorrent-web-app/
 | `auth/` | OIDC（Pocket ID）、session cookie |
 | `api/` | `route.ts`（伺服器）、`client.ts`（前端）、`errors.ts` |
 | `qb/` | `qbittorrent.ts`（唯一 qB 入口） |
-| `ui/` | i18n、theme、format、pwa、safe-area |
+| `settings/` | 伺服器設定檔讀寫 |
+| `ui/` | i18n、theme、format、pwa、safe-area、fab-position、quick-add、app-settings |
 | `core/` | env.ts、types.ts |
 
 ---

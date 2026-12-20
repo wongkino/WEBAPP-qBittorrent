@@ -33,6 +33,9 @@ function devAllowedOrigins(): string[] {
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  experimental: {
+    agentUpgrade: "latest",
+  },
   // Next 16 blocks cross-origin `/_next/*` + HMR unless listed here.
   // Docker dev: pass the host LAN IP via DEV_ALLOWED_ORIGINS (see npm run dev:docker).
   allowedDevOrigins: devAllowedOrigins(),

@@ -38,6 +38,9 @@ yarn-error.log*
 !deploy/.env.example
 deploy/.env
 
+# server-side app settings (locale / theme / quick-add category)
+/data
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

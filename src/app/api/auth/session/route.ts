@@ -6,6 +6,12 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const mode = readAuthMode();
+  if (mode === "dev") {
+    return NextResponse.json({
+      mode,
+      user: { name: "dev", email: "" },
+    });
+  }
   if (mode === "setup") {
     return NextResponse.json({ mode, user: null });
   }

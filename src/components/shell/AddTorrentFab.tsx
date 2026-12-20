@@ -6,14 +6,17 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import { AddIcon } from "@/components/ui/icons";
 import { useI18n } from "@/components/ui/I18nProvider";
 import {
+  FAB_POSITION_KEY,
   readFabPosition,
   writeFabPosition,
   type FabFraction,
 } from "@/lib/ui/fab-position";
+import type { MessageKey } from "@/lib/ui/i18n";
 
 const DRAG_PX = 10;
 const PAD = 12;
@@ -80,7 +83,21 @@ function fromFraction(fraction: FabFraction, box: Box): Point {
   };
 }
 
-export function AddTorrentFab({ onOpen }: { onOpen: () => void }) {
+export function AddTorrentFab({
+  onOpen,
+  labelKey = "add.fab",
+  storageKey = FAB_POSITION_KEY,
+  className,
+  disabled = false,
+  icon,
+}: {
+  onOpen: () => void;
+  labelKey?: MessageKey;
+  storageKey?: string;
+  className?: string;
+  disabled?: boolean;
+  icon?: ReactNode;
+}) {
   const { t } = useI18n();
   const ref = useRef<HTMLButtonElement>(null);
   const fraction = useRef<FabFraction | null>(null);
@@ -108,7 +125,7 @@ export function AddTorrentFab({ onOpen }: { onOpen: () => void }) {
 
   useLayoutEffect(() => {
     insets.current = readSafeInsets();
-    const stored = readFabPosition();
+    const stored = readFabPosition(storageKey);
     fraction.current = stored;
     applyFraction(stored);
     const onResize = () => {
@@ -122,7 +139,7 @@ export function AddTorrentFab({ onOpen }: { onOpen: () => void }) {
       window.removeEventListener("resize", onResize);
       viewport?.removeEventListener("resize", onResize);
     };
-  }, [applyFraction]);
+  }, [applyFraction, storageKey]);
 
   function onPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
     if (event.button !== 0) return;
@@ -173,19 +190,20 @@ export function AddTorrentFab({ onOpen }: { onOpen: () => void }) {
       dragBox(ref.current, insets.current)
     );
     fraction.current = next;
-    writeFabPosition(next);
+    writeFabPosition(next, storageKey);
   }
 
   return (
     <button
       ref={ref}
       type="button"
-      className={`fab${point ? " fab--placed" : ""}${
-        dragging ? " fab--dragging" : ""
-      }`}
+      className={`fab${className ? ` ${className}` : ""}${
+        point ? " fab--placed" : ""
+      }${dragging ? " fab--dragging" : ""}`}
       style={point ? { left: point.x, top: point.y } : undefined}
-      aria-label={t("add.fab")}
-      title={t("add.fab")}
+      aria-label={t(labelKey)}
+      title={t(labelKey)}
+      disabled={disabled}
       draggable={false}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -198,10 +216,11 @@ export function AddTorrentFab({ onOpen }: { onOpen: () => void }) {
           moved.current = false;
           return;
         }
+        if (disabled) return;
         onOpen();
       }}
     >
-      <AddIcon size={24} />
+      {icon ?? <AddIcon size={24} />}
     </button>
   );
 }

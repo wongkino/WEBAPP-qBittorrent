@@ -2,7 +2,7 @@
 
 `lib/api/client.ts` → `app/api/qb/*` → `lib/qb/qbittorrent.ts` → qBittorrent。
 
-`/api/qb/*` 由 `withApi` 檢查 OIDC session，未登入回 401。
+`/api/qb/*` 與 `/api/settings` 由 `withApi` 檢查 session，未登入回 401。開發模式（`next dev`）略過這項檢查。
 
 ## 登入
 
@@ -12,6 +12,13 @@
 | OIDC callback | `GET /api/auth/callback` |
 | 目前 session | `GET /api/auth/session` |
 | 登出 | `POST /api/auth/logout` |
+
+## 設定
+
+| lib/api/client | HTTP |
+|------------|------|
+| `fetchAppSettings` | `GET /api/settings` |
+| `saveAppSettings` | `PUT /api/settings` |
 
 ## 下載
 

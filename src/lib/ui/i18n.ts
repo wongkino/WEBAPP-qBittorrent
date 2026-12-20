@@ -19,6 +19,12 @@ const zhHant = {
   "sheet.done": "完成",
   "more.title": "更多",
   "more.appearance": "外觀與語言",
+  "settings.title": "設定",
+  "settings.appearance": "外觀",
+  "settings.theme": "主題",
+  "settings.language": "語言",
+  "settings.quickAdd": "快速加入",
+  "settings.quickAddCategory": "分類",
 
   "pwa.installTitle": "加到主畫面",
   "pwa.installHint": "安裝後可像 App 一樣全螢幕使用。",
@@ -35,11 +41,9 @@ const zhHant = {
   "theme.switchToDark": "切換夜間模式",
 
   "sort.label": "排序",
-  "sort.added_on": "加入時間",
+  "sort.added_on": "時間",
   "sort.name": "名稱",
   "sort.progress": "進度",
-  "sort.dlspeed": "下載速度",
-  "sort.upspeed": "上傳速度",
   "sort.size": "大小",
   "sort.eta": "ETA",
   "sort.desc": "降序",
@@ -50,7 +54,7 @@ const zhHant = {
   "filter.downloading": "下載中",
   "filter.paused": "暫停",
   "filter.completed": "完成",
-  "completed.remove": "移除已完成",
+  "completed.remove": "移除完成",
   "completed.confirmRemove": "移除 {count} 個已完成的種子（保留檔案）？",
 
   "batch.open": "批次",
@@ -121,6 +125,11 @@ const zhHant = {
   "add.pasteFailed": "貼上失敗",
   "add.failed": "新增失敗",
 
+  "quickAdd.fab": "快速加入",
+  "quickAdd.adding": "加入中…",
+  "quickAdd.success": "已加入下載",
+  "quickAdd.noLink": "剪貼簿裡沒有 magnet 或網址",
+
   "rss.intro":
     "管理 qBittorrent RSS 訂閱；可重新整理來源，並從文章直接加入下載。",
   "rss.urlPlaceholder": "RSS 網址 https://",
@@ -178,6 +187,12 @@ const zhHans: Record<MessageKey, string> = {
   "sheet.done": "完成",
   "more.title": "更多",
   "more.appearance": "外观与语言",
+  "settings.title": "设置",
+  "settings.appearance": "外观",
+  "settings.theme": "主题",
+  "settings.language": "语言",
+  "settings.quickAdd": "快速加入",
+  "settings.quickAddCategory": "分类",
 
   "pwa.installTitle": "添加到主屏幕",
   "pwa.installHint": "安装后可像 App 一样全屏使用。",
@@ -194,11 +209,9 @@ const zhHans: Record<MessageKey, string> = {
   "theme.switchToDark": "切换夜间模式",
 
   "sort.label": "排序",
-  "sort.added_on": "加入时间",
+  "sort.added_on": "时间",
   "sort.name": "名称",
   "sort.progress": "进度",
-  "sort.dlspeed": "下载速度",
-  "sort.upspeed": "上传速度",
   "sort.size": "大小",
   "sort.eta": "ETA",
   "sort.desc": "降序",
@@ -209,7 +222,7 @@ const zhHans: Record<MessageKey, string> = {
   "filter.downloading": "下载中",
   "filter.paused": "暂停",
   "filter.completed": "完成",
-  "completed.remove": "移除已完成",
+  "completed.remove": "移除完成",
   "completed.confirmRemove": "移除 {count} 个已完成的种子（保留文件）？",
 
   "batch.open": "批量",
@@ -280,6 +293,11 @@ const zhHans: Record<MessageKey, string> = {
   "add.pasteFailed": "粘贴失败",
   "add.failed": "新增失败",
 
+  "quickAdd.fab": "快速加入",
+  "quickAdd.adding": "加入中…",
+  "quickAdd.success": "已加入下载",
+  "quickAdd.noLink": "剪贴板里没有 magnet 或网址",
+
   "rss.intro":
     "管理 qBittorrent RSS 订阅；可刷新来源，并从文章直接加入下载。",
   "rss.urlPlaceholder": "RSS 网址 https://",
@@ -337,6 +355,12 @@ const en: Record<MessageKey, string> = {
   "sheet.done": "Done",
   "more.title": "More",
   "more.appearance": "Appearance & language",
+  "settings.title": "Settings",
+  "settings.appearance": "Appearance",
+  "settings.theme": "Theme",
+  "settings.language": "Language",
+  "settings.quickAdd": "Quick add",
+  "settings.quickAddCategory": "Category",
 
   "pwa.installTitle": "Add to Home Screen",
   "pwa.installHint": "Install for a full-screen app experience.",
@@ -353,11 +377,9 @@ const en: Record<MessageKey, string> = {
   "theme.switchToDark": "Switch to dark mode",
 
   "sort.label": "Sort",
-  "sort.added_on": "Added",
+  "sort.added_on": "Time",
   "sort.name": "Name",
   "sort.progress": "Progress",
-  "sort.dlspeed": "Download speed",
-  "sort.upspeed": "Upload speed",
   "sort.size": "Size",
   "sort.eta": "ETA",
   "sort.desc": "Descending",
@@ -443,6 +465,11 @@ const en: Record<MessageKey, string> = {
   "add.pasteFailed": "Paste failed",
   "add.failed": "Failed to add",
 
+  "quickAdd.fab": "Quick add",
+  "quickAdd.adding": "Adding…",
+  "quickAdd.success": "Added to downloads",
+  "quickAdd.noLink": "Clipboard has no magnet or URL",
+
   "rss.intro":
     "Manage qBittorrent RSS feeds; refresh sources and add articles to download.",
   "rss.urlPlaceholder": "RSS URL https://",
@@ -500,6 +527,12 @@ const ja: Record<MessageKey, string> = {
   "sheet.done": "完了",
   "more.title": "その他",
   "more.appearance": "外観と言語",
+  "settings.title": "設定",
+  "settings.appearance": "外観",
+  "settings.theme": "テーマ",
+  "settings.language": "言語",
+  "settings.quickAdd": "クイック追加",
+  "settings.quickAddCategory": "カテゴリ",
 
   "pwa.installTitle": "ホーム画面に追加",
   "pwa.installHint": "インストールすると App のように全画面で使えます。",
@@ -516,11 +549,9 @@ const ja: Record<MessageKey, string> = {
   "theme.switchToDark": "ダークモードに切り替え",
 
   "sort.label": "並べ替え",
-  "sort.added_on": "追加日時",
+  "sort.added_on": "時間",
   "sort.name": "名前",
   "sort.progress": "進捗",
-  "sort.dlspeed": "ダウンロード速度",
-  "sort.upspeed": "アップロード速度",
   "sort.size": "サイズ",
   "sort.eta": "ETA",
   "sort.desc": "降順",
@@ -605,6 +636,11 @@ const ja: Record<MessageKey, string> = {
   "add.clipboardFailed": "クリップボードを読めません",
   "add.pasteFailed": "貼り付けに失敗しました",
   "add.failed": "追加に失敗しました",
+
+  "quickAdd.fab": "クイック追加",
+  "quickAdd.adding": "追加中…",
+  "quickAdd.success": "ダウンロードに追加しました",
+  "quickAdd.noLink": "クリップボードに magnet または URL がありません",
 
   "rss.intro":
     "qBittorrent の RSS 購読を管理。ソースを更新し、記事から直接ダウンロードに追加できます。",

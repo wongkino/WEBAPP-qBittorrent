@@ -53,6 +53,8 @@ docker compose -f deploy/compose.yaml down
 
 `deploy/.env` 僅留在部署主機，絕不提交或寫入 image。
 
+語系、主題與快速加入分類寫在 volume `web_data`（容器內 `/data/settings.json`）。`docker compose down` 不會刪這個 volume；不要加 `-v`，否則設定會被清掉。
+
 ## 驗證清單
 
 - [ ] `curl http://127.0.0.1:3000` 能取得頁面

@@ -48,10 +48,16 @@ export function readOidcConfig(): OidcConfig | null {
   };
 }
 
-export type AuthMode = "oidc" | "password" | "setup";
+export type AuthMode = "oidc" | "password" | "setup" | "dev";
 
-/** OIDC 優先。沒填 OIDC 時，改用 qBittorrent 帳號密碼登入。 */
+/** 測試／開發（`next dev`）略過瀏覽器登入。正式 `next start` 不會啟用。 */
+export function isDevAuthBypass(): boolean {
+  return process.env.NODE_ENV === "development";
+}
+
+/** 開發模式略過登入。否則 OIDC 優先；沒填 OIDC 時改用 qBittorrent 帳號密碼。 */
 export function readAuthMode(): AuthMode {
+  if (isDevAuthBypass()) return "dev";
   if (readOidcConfig()) return "oidc";
   if (env("QBITTORRENT_USERNAME") && env("QBITTORRENT_PASSWORD")) return "password";
   return "setup";

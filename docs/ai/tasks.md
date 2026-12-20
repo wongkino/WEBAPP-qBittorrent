@@ -53,7 +53,7 @@
 | 現象 | 查 |
 |------|-----|
 | qB 502 | `QBITTORRENT_URL`、CSRF Origin/Referer、帳密 |
-| 主頁停在登入／401 | `OIDC_*`、`AUTH_SECRET`、Pocket ID callback 與 PKCE |
+| 主頁停在登入／401 | 正式環境查 `OIDC_*`、`AUTH_SECRET`、Pocket ID callback 與 PKCE；開發模式應略過登入 |
 | lint 失敗 | `npm run lint`；避免 effect 內同步 setState |
 
 ---

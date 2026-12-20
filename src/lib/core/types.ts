@@ -15,8 +15,6 @@ export type SortKey =
   | "added_on"
   | "name"
   | "progress"
-  | "dlspeed"
-  | "upspeed"
   | "size"
   | "eta";
 
@@ -60,12 +58,6 @@ export function sortTorrents(
         break;
       case "progress":
         cmp = a.progress - b.progress;
-        break;
-      case "dlspeed":
-        cmp = a.dlspeed - b.dlspeed;
-        break;
-      case "upspeed":
-        cmp = a.upspeed - b.upspeed;
         break;
       case "size":
         cmp = a.size - b.size;

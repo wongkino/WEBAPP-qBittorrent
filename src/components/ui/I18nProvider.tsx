@@ -44,6 +44,9 @@ export function I18nProvider({ children }: Props) {
   const setLocale = useCallback((next: Locale) => {
     setLocaleState(next);
     persistLocale(next);
+    void import("@/lib/ui/app-settings").then(({ persistRemoteSettings }) => {
+      persistRemoteSettings({ locale: next });
+    });
   }, []);
 
   const value = useMemo<I18nValue>(

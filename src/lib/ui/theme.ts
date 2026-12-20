@@ -21,7 +21,10 @@ export function resolveInitialTheme(): AppTheme {
   return readStoredTheme() ?? "dark";
 }
 
-export function applyTheme(theme: AppTheme) {
+export function applyTheme(
+  theme: AppTheme,
+  options?: { syncServer?: boolean }
+) {
   document.documentElement.setAttribute("data-theme", theme);
   syncPwaChrome(theme);
   try {
@@ -29,4 +32,8 @@ export function applyTheme(theme: AppTheme) {
   } catch {
     /* ignore */
   }
+  if (options?.syncServer === false) return;
+  void import("@/lib/ui/app-settings").then(({ persistRemoteSettings }) => {
+    persistRemoteSettings({ theme });
+  });
 }

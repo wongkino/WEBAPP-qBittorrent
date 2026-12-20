@@ -6,13 +6,15 @@
 
 ## 登入
 
-有填完整的 Pocket ID（OIDC）環境變數時，主頁用 Pocket ID 登入。
+正式環境有填完整的 Pocket ID（OIDC）環境變數時，主頁用 Pocket ID 登入。
 
 沒填 OIDC 時，主頁改用 `QBITTORRENT_USERNAME` 與 `QBITTORRENT_PASSWORD` 登入。這組帳密同時用來以 Basic 認證連線 qBittorrent。
 
+本機開發與 Docker 測試版略過 Pocket ID，開啟後直接進入主畫面。
+
 ## 功能
 
-- 下載列表：狀態篩選、排序、批次、移除已完成（保留檔案）
+- 下載列表：狀態篩選、排序、批次、移除完成（保留檔案）
 - 新增 magnet 或 torrent 網址；新增按鈕可拖移，並記住位置
 - RSS 訂閱，並可從文章加入下載
 - 繁體中文、簡體中文、English、日本語；預設跟隨瀏覽器

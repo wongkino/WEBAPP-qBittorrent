@@ -10,7 +10,7 @@ export function jsonOk(data: Record<string, unknown> = { ok: true }) {
   return NextResponse.json(data);
 }
 
-/** Shared error-handling shell for `/api/qb/*`. Requires an OIDC session. */
+/** Shared error-handling shell for authenticated API routes. Requires a session; development skips login. */
 export function withApi(
   handler: (request: Request) => Promise<Response> | Response
 ) {

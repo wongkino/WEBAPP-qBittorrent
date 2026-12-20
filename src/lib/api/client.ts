@@ -122,3 +122,25 @@ export function markRssRead(
 ) {
   return postJson("/api/qb/rss/read", { path, articleId });
 }
+
+export type AppSettingsPayload = {
+  locale: "zh-Hant" | "zh-Hans" | "en" | "ja" | null;
+  theme: "light" | "dark" | null;
+  quickAddCategory: string;
+  persisted: boolean;
+};
+
+export function fetchAppSettings() {
+  return api<AppSettingsPayload>("/api/settings");
+}
+
+export function saveAppSettings(patch: {
+  locale?: AppSettingsPayload["locale"];
+  theme?: AppSettingsPayload["theme"];
+  quickAddCategory?: string;
+}) {
+  return api<AppSettingsPayload>("/api/settings", {
+    method: "PUT",
+    body: JSON.stringify(patch),
+  });
+}

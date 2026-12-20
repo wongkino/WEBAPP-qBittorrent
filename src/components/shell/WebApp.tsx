@@ -9,15 +9,17 @@ import { I18nProvider } from "@/components/ui/I18nProvider";
 import { setUnauthorizedHandler } from "@/lib/api/client";
 
 type AuthStatus = "loading" | "in" | "oidc" | "password" | "setup";
+type AuthMode = "oidc" | "password" | "setup" | "dev";
 
 function AuthGate() {
   const [status, setStatus] = useState<AuthStatus>("loading");
-  const modeRef = useRef<"oidc" | "password" | "setup">("oidc");
+  const [devBypass, setDevBypass] = useState(false);
+  const modeRef = useRef<AuthMode>("oidc");
 
   useEffect(() => {
     let cancelled = false;
     setUnauthorizedHandler(() => {
-      if (!cancelled) {
+      if (!cancelled && modeRef.current !== "dev") {
         setStatus(modeRef.current === "password" ? "password" : "oidc");
       }
     });
@@ -26,17 +28,22 @@ function AuthGate() {
       .then(
         (res) =>
           res.json() as Promise<{
-            mode?: "oidc" | "password" | "setup";
+            mode?: AuthMode;
             user?: unknown;
           }>
       )
       .then((data) => {
         if (cancelled) return;
-        if (data.mode === "password" || data.mode === "setup") {
+        if (
+          data.mode === "password" ||
+          data.mode === "setup" ||
+          data.mode === "dev"
+        ) {
           modeRef.current = data.mode;
         } else {
           modeRef.current = "oidc";
         }
+        setDevBypass(data.mode === "dev");
         if (data.user) setStatus("in");
         else if (data.mode === "password") setStatus("password");
         else if (data.mode === "setup") setStatus("setup");
@@ -64,7 +71,7 @@ function AuthGate() {
     return <LoginScreen mode="password" onSuccess={() => setStatus("in")} />;
   }
   if (status === "oidc") return <LoginScreen mode="oidc" />;
-  return <QbDashboard />;
+  return <QbDashboard hideLogout={devBypass} />;
 }
 
 export function WebApp() {

@@ -9,18 +9,17 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { LogoutButton } from "@/components/auth/LogoutButton";
+import { SettingsPanel } from "@/components/settings/SettingsPanel";
 import { AddTorrentFab } from "@/components/shell/AddTorrentFab";
 import { AddTorrentForm } from "@/components/torrent/AddTorrentForm";
 import { useI18n } from "@/components/ui/I18nProvider";
-import { LanguageToggle } from "@/components/settings/LanguageToggle";
 import { ListToolbar } from "@/components/torrent/ListToolbar";
 import { LoadingState } from "@/components/state/LoadingState";
 import { OfflineState } from "@/components/state/OfflineState";
-import { RefreshIcon } from "@/components/ui/icons";
+import { PasteIcon, RefreshIcon, SettingsIcon, SpinnerIcon } from "@/components/ui/icons";
 import { RssPanel } from "@/components/rss/RssPanel";
 import { Sheet } from "@/components/ui/Sheet";
 import { TabBar, type AppTab } from "@/components/shell/TabBar";
-import { ThemeToggle } from "@/components/settings/ThemeToggle";
 import { TorrentList } from "@/components/torrent/TorrentList";
 import {
   addTorrentUrl,
@@ -34,7 +33,10 @@ import {
 import {
   errMessage,
 } from "@/lib/api/errors";
+import { hydrateAppSettings } from "@/lib/ui/app-settings";
 import { filterTorrents, isPausedState, type StatusFilter } from "@/lib/ui/format";
+import { QUICK_ADD_FAB_POSITION_KEY } from "@/lib/ui/fab-position";
+import { extractTorrentLinks, readQuickAddCategory } from "@/lib/ui/quick-add";
 import {
   sortTorrents,
   torrentsEqual,
@@ -47,7 +49,29 @@ const POLL_MS_ACTIVE = 6000;
 const POLL_MS_IDLE = 15000;
 const COMPACT_SCROLL_Y = 56;
 const PTR_THRESHOLD = 64;
+const PTR_MAX = 96;
+const PTR_WHEEL_IDLE_MS = 160;
 const TAB_SWIPE_PX = 72;
+const TOAST_MS = 2800;
+const BOOT_SCROLL_MS = 500;
+
+function pageScrollTop() {
+  return Math.max(
+    window.scrollY || 0,
+    document.documentElement.scrollTop || 0,
+    document.body.scrollTop || 0
+  );
+}
+
+function resetPageScroll() {
+  window.scrollTo(0, 0);
+  document.body.scrollTop = 0;
+  document.documentElement.scrollTop = 0;
+}
+
+function pullDistance(delta: number) {
+  return Math.min(Math.max(0, delta) * 0.45, PTR_MAX);
+}
 
 type SnapshotData = {
   torrents: Torrent[];
@@ -82,8 +106,8 @@ function AppMark({ compact = false }: { compact?: boolean }) {
   );
 }
 
-export function QbDashboard() {
-  const { t, locale } = useI18n();
+export function QbDashboard({ hideLogout = false }: { hideLogout?: boolean }) {
+  const { t, locale, setLocale } = useI18n();
   const [torrents, setTorrents] = useState<Torrent[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [listError, setListError] = useState<string | null>(null);
@@ -97,6 +121,11 @@ export function QbDashboard() {
   const [tab, setTab] = useState<AppTab>("downloads");
   const [compact, setCompact] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [quickBusy, setQuickBusy] = useState(false);
+  const [toast, setToast] = useState<{ text: string; error: boolean } | null>(
+    null
+  );
   const [ptrPull, setPtrPull] = useState(0);
   const [ptrRefreshing, setPtrRefreshing] = useState(false);
   const [online, setOnline] = useState(true);
@@ -104,42 +133,57 @@ export function QbDashboard() {
   const refreshInflight = useRef(false);
   const ptrStartY = useRef<number | null>(null);
   const ptrPulling = useRef(false);
+  const ptrPullRef = useRef(0);
+  const ptrRefreshingRef = useRef(false);
+  const ptrWheelTimer = useRef<number | null>(null);
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
+  const toastTimer = useRef<number | null>(null);
   const torrentsRef = useRef(torrents);
-  torrentsRef.current = torrents;
+  const addOpenRef = useRef(addOpen);
+  const settingsOpenRef = useRef(settingsOpen);
 
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
 
   useEffect(() => {
+    return () => {
+      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const bootUntil = { current: Date.now() + BOOT_SCROLL_MS };
     const scrollTop = () => {
-      window.scrollTo(0, 0);
-      document.body.scrollTop = 0;
-      document.documentElement.scrollTop = 0;
+      if (Date.now() > bootUntil.current) return;
+      resetPageScroll();
     };
 
     scrollTop();
     const raf = requestAnimationFrame(scrollTop);
     const timer = window.setTimeout(scrollTop, 0);
+    const onPageShow = () => {
+      bootUntil.current = Date.now() + BOOT_SCROLL_MS;
+      resetPageScroll();
+    };
 
     window.visualViewport?.addEventListener("resize", scrollTop);
-    window.addEventListener("pageshow", scrollTop);
+    window.addEventListener("pageshow", onPageShow);
     return () => {
       cancelAnimationFrame(raf);
       window.clearTimeout(timer);
       window.visualViewport?.removeEventListener("resize", scrollTop);
-      window.removeEventListener("pageshow", scrollTop);
+      window.removeEventListener("pageshow", onPageShow);
     };
   }, []);
 
   useEffect(() => {
     if (booting) return;
 
+    const bootUntil = Date.now() + BOOT_SCROLL_MS;
     const scrollTop = () => {
-      window.scrollTo(0, 0);
-      document.body.scrollTop = 0;
-      document.documentElement.scrollTop = 0;
+      if (Date.now() > bootUntil) return;
+      resetPageScroll();
     };
 
     scrollTop();
@@ -156,10 +200,10 @@ export function QbDashboard() {
 
   useEffect(() => {
     if (booting) return;
-    const onScroll = () => setCompact(window.scrollY > COMPACT_SCROLL_Y);
+    const onScroll = () => setCompact(pageScrollTop() > COMPACT_SCROLL_Y);
     onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    document.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    return () => document.removeEventListener("scroll", onScroll, true);
   }, [booting]);
 
   useEffect(() => {
@@ -203,7 +247,15 @@ export function QbDashboard() {
     [t]
   );
   const handleErrorRef = useRef(handleError);
-  handleErrorRef.current = handleError;
+  const runRefreshRef = useRef<() => Promise<void>>(async () => undefined);
+
+  useEffect(() => {
+    torrentsRef.current = torrents;
+    addOpenRef.current = addOpen;
+    settingsOpenRef.current = settingsOpen;
+    ptrRefreshingRef.current = ptrRefreshing;
+    handleErrorRef.current = handleError;
+  }, [addOpen, handleError, ptrRefreshing, settingsOpen, torrents]);
 
   const applySnapshot = useCallback((next: SnapshotData) => {
     setTorrents((prev) =>
@@ -264,16 +316,23 @@ export function QbDashboard() {
     }
   }, [handleError, refreshAll]);
 
+  useEffect(() => {
+    runRefreshRef.current = runRefresh;
+  }, [runRefresh]);
+
   function changeTab(next: AppTab, dir?: "left" | "right") {
     setTab((prev) => (prev === next ? prev : next));
     setTabDir(dir ?? (next === "rss" ? "left" : "right"));
-    window.scrollTo({ top: 0 });
+    resetPageScroll();
     setCompact(false);
   }
 
   useEffect(() => {
     let cancelled = false;
-    void refreshAll()
+    void Promise.all([
+      refreshAll(),
+      hydrateAppSettings(setLocale).catch(() => undefined),
+    ])
       .catch((err) => {
         if (!cancelled) handleErrorRef.current(err, "app.refreshFailed");
       })
@@ -283,7 +342,73 @@ export function QbDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [refreshAll]);
+  }, [refreshAll, setLocale]);
+
+  useEffect(() => {
+    if (booting) return;
+
+    const clearWheelTimer = () => {
+      if (ptrWheelTimer.current !== null) {
+        window.clearTimeout(ptrWheelTimer.current);
+        ptrWheelTimer.current = null;
+      }
+    };
+
+    const settleWheelPull = () => {
+      ptrWheelTimer.current = null;
+      if (!ptrPulling.current || ptrRefreshingRef.current) return;
+      const shouldRefresh = ptrPullRef.current >= PTR_THRESHOLD;
+      ptrPulling.current = false;
+      ptrStartY.current = null;
+      ptrPullRef.current = 0;
+      setPtrPull(0);
+      if (!shouldRefresh) return;
+      ptrRefreshingRef.current = true;
+      setPtrRefreshing(true);
+      void runRefreshRef.current().finally(() => {
+        ptrRefreshingRef.current = false;
+        setPtrRefreshing(false);
+      });
+    };
+
+    const onWheel = (event: WheelEvent) => {
+      if (addOpenRef.current || settingsOpenRef.current) return;
+      if (ptrRefreshingRef.current) return;
+      if (pageScrollTop() > 0) {
+        if (ptrPulling.current && ptrStartY.current == null) {
+          ptrPulling.current = false;
+          ptrPullRef.current = 0;
+          setPtrPull(0);
+        }
+        return;
+      }
+      if (event.deltaY >= 0) {
+        if (ptrPulling.current && ptrStartY.current == null) {
+          clearWheelTimer();
+          settleWheelPull();
+        }
+        return;
+      }
+
+      event.preventDefault();
+      ptrPulling.current = true;
+      ptrStartY.current = null;
+      const next = Math.min(
+        ptrPullRef.current + Math.abs(event.deltaY) * 0.45,
+        PTR_MAX
+      );
+      ptrPullRef.current = next;
+      setPtrPull(next);
+      clearWheelTimer();
+      ptrWheelTimer.current = window.setTimeout(settleWheelPull, PTR_WHEEL_IDLE_MS);
+    };
+
+    window.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      window.removeEventListener("wheel", onWheel);
+      clearWheelTimer();
+    };
+  }, [booting]);
 
   useEffect(() => {
     if (booting || tab !== "downloads" || addOpen) return;
@@ -359,28 +484,51 @@ export function QbDashboard() {
     });
   }
 
+  function setPull(next: number) {
+    ptrPullRef.current = next;
+    setPtrPull(next);
+  }
+
+  async function finishPullRefresh() {
+    const shouldRefresh = ptrPullRef.current >= PTR_THRESHOLD;
+    ptrPulling.current = false;
+    ptrStartY.current = null;
+    setPull(0);
+    if (!shouldRefresh || ptrRefreshingRef.current) return;
+    ptrRefreshingRef.current = true;
+    setPtrRefreshing(true);
+    await runRefresh();
+    ptrRefreshingRef.current = false;
+    setPtrRefreshing(false);
+  }
+
   function onPtrDown(event: ReactPointerEvent<HTMLElement>) {
     swipeStart.current = { x: event.clientX, y: event.clientY };
-    if (ptrRefreshing) return;
-    if (window.scrollY > 0) return;
+    if (ptrRefreshingRef.current) return;
+    if (pageScrollTop() > 0) return;
     ptrStartY.current = event.clientY;
     ptrPulling.current = true;
   }
 
   function onPtrMove(event: ReactPointerEvent<HTMLElement>) {
     if (!ptrPulling.current || ptrStartY.current == null) return;
-    if (window.scrollY > 0) {
+    if (event.pointerType === "mouse" && event.buttons === 0) return;
+    if (pageScrollTop() > 0) {
       ptrPulling.current = false;
-      setPtrPull(0);
+      setPull(0);
       return;
     }
-    setPtrPull(Math.min(Math.max(0, event.clientY - ptrStartY.current) * 0.45, 96));
+    const next = pullDistance(event.clientY - ptrStartY.current);
+    if (next > 8 && !event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    setPull(next);
   }
 
   async function onPtrUp(event: ReactPointerEvent<HTMLElement>) {
     const start = swipeStart.current;
     swipeStart.current = null;
-    if (start && !addOpen) {
+    if (start && !addOpen && !settingsOpen) {
       const dx = event.clientX - start.x;
       const dy = event.clientY - start.y;
       if (Math.abs(dx) >= TAB_SWIPE_PX && Math.abs(dx) >= Math.abs(dy) * 1.4) {
@@ -389,32 +537,80 @@ export function QbDashboard() {
       }
     }
 
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
     if (!ptrPulling.current) return;
-    ptrPulling.current = false;
-    ptrStartY.current = null;
-    const shouldRefresh = ptrPull >= PTR_THRESHOLD;
-    setPtrPull(0);
-    if (!shouldRefresh || ptrRefreshing) return;
-    setPtrRefreshing(true);
-    await runRefresh();
-    setPtrRefreshing(false);
+    await finishPullRefresh();
   }
 
   function resetPointers() {
     ptrPulling.current = false;
     ptrStartY.current = null;
     swipeStart.current = null;
-    setPtrPull(0);
+    setPull(0);
+  }
+
+  function showToast(text: string, error = false) {
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    setToast({ text, error });
+    toastTimer.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimer.current = null;
+    }, TOAST_MS);
+  }
+
+  async function handleQuickAdd() {
+    if (quickBusy) return;
+    setQuickBusy(true);
+    try {
+      if (!navigator.clipboard?.readText) {
+        showToast(t("add.clipboardFailed"), true);
+        return;
+      }
+      let text = "";
+      try {
+        text = (await navigator.clipboard.readText()).trim();
+      } catch {
+        showToast(t("add.clipboardFailed"), true);
+        return;
+      }
+      if (!text) {
+        showToast(t("add.clipboardEmpty"), true);
+        return;
+      }
+      const links = extractTorrentLinks(text);
+      if (!links.length) {
+        showToast(t("quickAdd.noLink"), true);
+        return;
+      }
+      const category = readQuickAddCategory();
+      await addTorrentUrl(links.join("\n"), category || undefined);
+      await refreshAll();
+      showToast(t("quickAdd.success"));
+    } catch (err) {
+      if (!navigator.onLine) handleError(err, "app.actionFailed");
+      showToast(errMessage(err, t("add.failed")), true);
+    } finally {
+      setQuickBusy(false);
+    }
   }
 
   const headerTools = (
     <div className="header-tools">
-      <LogoutButton />
-      <ThemeToggle className="btn btn--icon btn--sm" />
-      <LanguageToggle
-        className="btn btn--icon btn--sm btn--lang"
-        placement="end"
-      />
+      {hideLogout ? null : <LogoutButton />}
+      <button
+        type="button"
+        className="btn btn--icon btn--sm"
+        aria-label={t("settings.title")}
+        title={t("settings.title")}
+        onClick={() => {
+          setAddOpen(false);
+          setSettingsOpen(true);
+        }}
+      >
+        <SettingsIcon />
+      </button>
     </div>
   );
 
@@ -598,10 +794,40 @@ export function QbDashboard() {
       </main>
 
       {tab === "downloads" && online ? (
-        <AddTorrentFab onOpen={() => setAddOpen(true)} />
+        <>
+          <AddTorrentFab
+            onOpen={() => void handleQuickAdd()}
+            labelKey={quickBusy ? "quickAdd.adding" : "quickAdd.fab"}
+            storageKey={QUICK_ADD_FAB_POSITION_KEY}
+            className="fab--quick"
+            disabled={quickBusy}
+            icon={
+              quickBusy ? (
+                <SpinnerIcon size={24} className="fab__spinner" />
+              ) : (
+                <PasteIcon size={24} />
+              )
+            }
+          />
+          <AddTorrentFab
+            onOpen={() => {
+              setSettingsOpen(false);
+              setAddOpen(true);
+            }}
+          />
+        </>
       ) : null}
 
       <TabBar tab={tab} onTabChange={(next) => changeTab(next)} />
+
+      {toast ? (
+        <p
+          className={`app-toast${toast.error ? " app-toast--error" : ""}`}
+          role="status"
+        >
+          {toast.text}
+        </p>
+      ) : null}
 
       {addOpen ? (
         <Sheet title={t("add.title")} onClose={() => setAddOpen(false)}>
@@ -613,6 +839,12 @@ export function QbDashboard() {
               await refreshAll();
             }}
           />
+        </Sheet>
+      ) : null}
+
+      {settingsOpen ? (
+        <Sheet title={t("settings.title")} onClose={() => setSettingsOpen(false)}>
+          <SettingsPanel categories={categories} />
         </Sheet>
       ) : null}
 

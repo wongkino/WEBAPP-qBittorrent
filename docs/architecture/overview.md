@@ -48,18 +48,23 @@ Deploy：Docker Compose → Next.js standalone container
 
 ## 存取控制
 
-- 主頁未登入時顯示 Pocket ID 登入。Session 為 HttpOnly cookie（約 14 天）。
+- 正式環境主頁未登入時顯示 Pocket ID 登入。Session 為 HttpOnly cookie（約 14 天）。
 - `/api/qb/*` 沒有有效 session 時回 401。qBittorrent 帳密只留在伺服器。
+- 本機／Docker 開發（`next dev`）略過 Pocket ID 與瀏覽器登入，直接進入主畫面。正式 `next start` 仍要登入。
 - Compose 僅將容器 port 發佈到 `127.0.0.1:3000`。反向代理終止 HTTPS，不要把 3000 公開到區網。
 
 ---
 
-## 本機狀態（無伺服器 session）
+## 設定與本機狀態
+
+語系、主題、快速加入分類存在伺服器（`/api/settings` → `data/settings.json` 或 `SETTINGS_PATH`），換瀏覽器後仍沿用。瀏覽器 `localStorage` 只做快取，讓主題能在第一次繪製前套用。
 
 | 資料 | 儲存 | 模組 |
 |------|------|------|
-| 語系 | `localStorage` | `lib/ui/i18n.ts` |
-| 主題 | `localStorage` | `lib/theme.ts` |
+| 語系 | 伺服器 + `localStorage` 快取 | `lib/settings/store.ts`、`lib/ui/i18n.ts` |
+| 主題 | 伺服器 + `localStorage` 快取 | `lib/settings/store.ts`、`lib/ui/theme.ts` |
+| 快速加入分類 | 伺服器 + `localStorage` 快取 | `lib/settings/store.ts`、`lib/ui/quick-add.ts` |
+| 浮動按鈕位置 | `localStorage` | `lib/ui/fab-position.ts` |
 
 ---
 
@@ -77,7 +82,7 @@ Deploy：Docker Compose → Next.js standalone container
 |----|-----|
 | 下載列表、排序、批次、magnet/URL | 本機 `.torrent` 上傳 |
 | RSS 訂閱管理 | 內嵌網頁瀏覽 |
-| 四語、日間／夜間、PWA／主畫面 | 多租戶 SaaS |
+| 四語、日間／夜間、設定、快速加入、PWA／主畫面 | 多租戶 SaaS |
 
 ---
 

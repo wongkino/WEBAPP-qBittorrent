@@ -17,7 +17,9 @@
 
 ## Pocket ID（OIDC）
 
-主頁登入用 OIDC。沒填 OIDC 時，改用 `QBITTORRENT_USERNAME`／`QBITTORRENT_PASSWORD` 在主頁登入。兩者都沒有時只顯示設定提示，`/api/qb/*` 回 401。
+正式環境主頁登入用 OIDC。沒填 OIDC 時，改用 `QBITTORRENT_USERNAME`／`QBITTORRENT_PASSWORD` 在主頁登入。兩者都沒有時只顯示設定提示，`/api/qb/*` 回 401。
+
+本機與 Docker 開發（`next dev`）略過 Pocket ID，不必填 `OIDC_*`／`AUTH_SECRET`。這只在測試版生效；正式部署仍要完整登入設定。
 
 | 變數 | 說明 |
 |------|------|
@@ -32,3 +34,9 @@
 Pocket ID 用戶端：不要勾 Public Client，要勾 PKCE。Callback URL 與 `OIDC_REDIRECT_URI` 完全一致。
 
 Docker 正式環境由 `deploy/compose.yaml` 載入 `deploy/.env`。祕密檔不可提交 Git 或寫入 image。
+
+## 選填
+
+| 變數 | 說明 |
+|------|------|
+| `SETTINGS_PATH` | 伺服器設定檔路徑。未設時寫入 `data/settings.json`。正式映像預設 `/data/settings.json`，由 Compose volume `web_data` 保存 |

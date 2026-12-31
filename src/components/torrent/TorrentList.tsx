@@ -1,37 +1,32 @@
 "use client";
 
-import type { Torrent } from "@/lib/core/types";
 import { EmptyState } from "@/components/state/EmptyState";
+import { TorrentRow } from "@/components/torrent/TorrentRow";
+import type { TorrentAction } from "@/components/shell/useTorrents";
 import { useI18n } from "@/components/ui/I18nProvider";
 import { InboxIcon } from "@/components/ui/icons";
-import { TorrentRow } from "@/components/torrent/TorrentRow";
+import type { Torrent } from "@/lib/core/types";
 
 type Props = {
   torrents: Torrent[];
   categories: string[];
-  busyHash: string | null;
-  selected: Set<string>;
+  busyHashes: ReadonlySet<string>;
+  selected: ReadonlySet<string>;
   selectionMode: boolean;
   filterActive: boolean;
   onToggleSelect: (hash: string) => void;
-  onPause: (hash: string) => void;
-  onResume: (hash: string) => void;
-  onDelete: (hash: string, deleteFiles: boolean) => void;
-  onCategoryChange: (hash: string, category: string) => void;
+  onAction: (hashes: string[], action: TorrentAction) => void;
 };
 
 export function TorrentList({
   torrents,
   categories,
-  busyHash,
+  busyHashes,
   selected,
   selectionMode,
   filterActive,
   onToggleSelect,
-  onPause,
-  onResume,
-  onDelete,
-  onCategoryChange,
+  onAction,
 }: Props) {
   const { t } = useI18n();
 
@@ -52,14 +47,11 @@ export function TorrentList({
           key={torrent.hash}
           torrent={torrent}
           categories={categories}
-          busy={busyHash === torrent.hash || busyHash === "*"}
+          busy={busyHashes.has(torrent.hash)}
           selected={selected.has(torrent.hash)}
           selectionMode={selectionMode}
           onToggleSelect={onToggleSelect}
-          onPause={onPause}
-          onResume={onResume}
-          onDelete={onDelete}
-          onCategoryChange={onCategoryChange}
+          onAction={onAction}
         />
       ))}
     </div>

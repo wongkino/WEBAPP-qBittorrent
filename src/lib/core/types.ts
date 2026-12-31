@@ -20,27 +20,52 @@ export type SortKey =
 
 export type SortDir = "asc" | "desc";
 
-export function torrentsEqual(a: Torrent[], b: Torrent[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i];
-    const y = b[i];
-    if (
-      x.hash !== y.hash ||
-      x.name !== y.name ||
-      x.size !== y.size ||
-      x.progress !== y.progress ||
-      x.dlspeed !== y.dlspeed ||
-      x.upspeed !== y.upspeed ||
-      x.state !== y.state ||
-      x.eta !== y.eta ||
-      x.category !== y.category ||
-      x.added_on !== y.added_on
-    ) {
-      return false;
-    }
-  }
-  return true;
+export type RssArticle = {
+  id: string;
+  title: string;
+  torrentUrl: string;
+  link: string;
+  date: string;
+  isRead: boolean;
+};
+
+export type RssFeed = {
+  path: string;
+  url: string;
+  title: string;
+  isLoading: boolean;
+  hasError: boolean;
+  articles: RssArticle[];
+};
+
+function torrentEqual(x: Torrent, y: Torrent): boolean {
+  return (
+    x.name === y.name &&
+    x.size === y.size &&
+    x.progress === y.progress &&
+    x.dlspeed === y.dlspeed &&
+    x.upspeed === y.upspeed &&
+    x.state === y.state &&
+    x.eta === y.eta &&
+    x.category === y.category &&
+    x.added_on === y.added_on
+  );
+}
+
+/**
+ * Keeps the previous object for every unchanged torrent, and the previous array
+ * when nothing changed, so memoized rows skip rendering between polls.
+ */
+export function mergeTorrents(prev: Torrent[], next: Torrent[]): Torrent[] {
+  const known = new Map(prev.map((item) => [item.hash, item]));
+  let changed = prev.length !== next.length;
+  const merged = next.map((item, index) => {
+    const old = known.get(item.hash);
+    const kept = old && torrentEqual(old, item) ? old : item;
+    if (kept !== prev[index]) changed = true;
+    return kept;
+  });
+  return changed ? merged : prev;
 }
 
 export function sortTorrents(

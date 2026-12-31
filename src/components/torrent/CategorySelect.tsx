@@ -5,7 +5,7 @@ type Props = {
   value: string;
   categories: string[];
   disabled?: boolean;
-  emptyLabel?: string;
+  emptyLabel: string;
   onChange: (category: string) => void;
 };
 
@@ -14,7 +14,7 @@ export function CategorySelect({
   value,
   categories,
   disabled,
-  emptyLabel = "無分類",
+  emptyLabel,
   onChange,
 }: Props) {
   return (

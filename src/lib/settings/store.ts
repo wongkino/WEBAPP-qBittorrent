@@ -53,11 +53,19 @@ export async function readAppSettings(): Promise<{
   persisted: boolean;
 }> {
   try {
-    const raw = await readFile(settingsPath(), "utf8");
+    const raw = await readFile(
+      /*turbopackIgnore: true*/ settingsPath(),
+      "utf8"
+    );
     return { settings: normalize(JSON.parse(raw) as unknown), persisted: true };
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === "ENOENT") {
+      return { settings: { ...EMPTY_SETTINGS }, persisted: false };
+    }
+    // A damaged file would otherwise fail every later read and write.
+    if (err instanceof SyntaxError) {
+      console.error("Ignoring unreadable settings file", err);
       return { settings: { ...EMPTY_SETTINGS }, persisted: false };
     }
     throw err;

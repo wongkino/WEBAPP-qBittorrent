@@ -43,12 +43,12 @@ qbittorrent-web-app/
 | 子目錄 | 內容 |
 |--------|------|
 | `auth/` | Pocket ID 登入畫面、登出 |
-| `shell/` | WebApp、QbDashboard、TabBar |
-| `torrent/` | 下載列表、表單、工具列、分類 |
+| `shell/` | WebApp、QbDashboard、TabBar；hooks：`useTorrents`（列表、輪詢、操作）、`usePullToRefresh`、`useToast`、`useOnline` |
+| `torrent/` | 下載列表、表單、工具列、批次列、分類 |
 | `rss/` | RssPanel |
-| `state/` | Loading、Empty、Offline |
-| `settings/` | 設定面板、主題、語系、PWA 提示 |
-| `ui/` | Sheet、icons、I18nProvider |
+| `state/` | Loading、Empty、Error、Offline |
+| `settings/` | 設定面板、主題、語系 |
+| `ui/` | Sheet、IconButton、AppMark、icons、I18nProvider |
 | `boot/` | SafeArea、Theme、Service Worker 啟動腳本 |
 
 ---
@@ -61,7 +61,7 @@ qbittorrent-web-app/
 | `api/` | `route.ts`（伺服器）、`client.ts`（前端）、`errors.ts` |
 | `qb/` | `qbittorrent.ts`（唯一 qB 入口） |
 | `settings/` | 伺服器設定檔讀寫 |
-| `ui/` | i18n、theme、format、pwa、safe-area、fab-position、quick-add、app-settings |
+| `ui/` | i18n、theme、format、pwa、safe-area、fab-position、quick-add、app-settings、settings-sync、locale-store、clipboard、page-scroll |
 | `core/` | env.ts、types.ts |
 
 ---
@@ -90,6 +90,7 @@ src/components/*  →  src/lib/api/client  →  src/app/api/qb/*  →  src/lib/q
 | 需求 | 路徑 |
 |------|------|
 | 下載 UI | `src/components/shell/QbDashboard.tsx` |
+| 下載資料與操作 | `src/components/shell/useTorrents.ts` |
 | 前端 API | `src/lib/api/client.ts` |
 | Route | `src/app/api/qb/**/route.ts` |
 | qB 連線 | `src/lib/qb/qbittorrent.ts` |

@@ -2,21 +2,19 @@
 
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
   useMemo,
-  useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import {
   DEFAULT_LOCALE,
-  persistLocale,
-  resolveInitialLocale,
   translate,
   type Locale,
   type MessageKey,
 } from "@/lib/ui/i18n";
+import { getLocale, setLocale, subscribeLocale } from "@/lib/ui/locale-store";
 
 type I18nValue = {
   locale: Locale;
@@ -24,30 +22,24 @@ type I18nValue = {
   t: (key: MessageKey, vars?: Record<string, string | number>) => string;
 };
 
-const I18nContext = createContext<I18nValue | null>(null);
+const I18nContext = createContext<I18nValue>({
+  locale: DEFAULT_LOCALE,
+  setLocale: () => undefined,
+  t: (key, vars) => translate(DEFAULT_LOCALE, key, vars),
+});
 
-type Props = {
-  children: ReactNode;
-};
-
-export function I18nProvider({ children }: Props) {
-  // Always start with DEFAULT_LOCALE so SSR and hydration match; then
-  // use a saved choice, or the browser language when none was chosen.
-  const [locale, setLocaleState] = useState<Locale>(DEFAULT_LOCALE);
+export function I18nProvider({ children }: { children: ReactNode }) {
+  // The server snapshot keeps SSR and hydration on DEFAULT_LOCALE; React then
+  // switches to the saved or browser language.
+  const locale = useSyncExternalStore(
+    subscribeLocale,
+    getLocale,
+    () => DEFAULT_LOCALE
+  );
 
   useEffect(() => {
-    const initial = resolveInitialLocale();
-    setLocaleState(initial);
-    document.documentElement.lang = initial;
-  }, []);
-
-  const setLocale = useCallback((next: Locale) => {
-    setLocaleState(next);
-    persistLocale(next);
-    void import("@/lib/ui/app-settings").then(({ persistRemoteSettings }) => {
-      persistRemoteSettings({ locale: next });
-    });
-  }, []);
+    document.documentElement.lang = locale;
+  }, [locale]);
 
   const value = useMemo<I18nValue>(
     () => ({
@@ -55,7 +47,7 @@ export function I18nProvider({ children }: Props) {
       setLocale,
       t: (key, vars) => translate(locale, key, vars),
     }),
-    [locale, setLocale]
+    [locale]
   );
 
   return (
@@ -64,13 +56,5 @@ export function I18nProvider({ children }: Props) {
 }
 
 export function useI18n(): I18nValue {
-  const ctx = useContext(I18nContext);
-  if (!ctx) {
-    return {
-      locale: DEFAULT_LOCALE,
-      setLocale: () => undefined,
-      t: (key, vars) => translate(DEFAULT_LOCALE, key, vars),
-    };
-  }
-  return ctx;
+  return useContext(I18nContext);
 }

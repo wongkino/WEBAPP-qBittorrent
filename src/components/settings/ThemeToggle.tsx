@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useI18n } from "@/components/ui/I18nProvider";
 import { MoonIcon, SunIcon } from "@/components/ui/icons";
 import {
@@ -15,13 +15,8 @@ type Props = {
 
 export function ThemeToggle({ className }: Props) {
   const { t } = useI18n();
-  // Match SSR/hydration with default; sync from storage after mount.
-  // data-theme on <html> is already set by ThemeBootScript.
-  const [theme, setTheme] = useState<AppTheme>("dark");
-
-  useEffect(() => {
-    setTheme(resolveInitialTheme());
-  }, []);
+  // Rendered only after the session check, so storage is readable right away.
+  const [theme, setTheme] = useState<AppTheme>(resolveInitialTheme);
 
   function toggle() {
     const next: AppTheme = theme === "dark" ? "light" : "dark";

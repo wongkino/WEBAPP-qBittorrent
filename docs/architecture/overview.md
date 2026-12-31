@@ -41,7 +41,11 @@ Deploy：Docker Compose → Next.js standalone container
 `QbDashboard` → `lib/api/client` → `/api/qb/*` → `qbittorrent` → qBittorrent
 
 - 多 hash 以 `|` 串接
-- 下載分頁約每 4 秒輪詢（頁面隱藏時跳過）
+- 下載分頁輪詢：有任務進行時 6 秒，閒置時 15 秒（頁面隱藏時停止），邏輯在 `components/shell/useTorrents.ts`
+- 操作成功後立即重抓，約 1.2 秒後再抓一次，因為 qB 回應後才套用變更
+- 較舊的回應不會覆蓋較新的列表
+- 逾時：伺服器對 qB 15 秒、瀏覽器對伺服器 20 秒
+- 錯誤以 `code` 回傳，由 `lib/api/errors.ts` 對應到四語字串
 - 開機／手動重整／加種用 `snapshot`（含 categories）
 
 ---
@@ -61,7 +65,7 @@ Deploy：Docker Compose → Next.js standalone container
 
 | 資料 | 儲存 | 模組 |
 |------|------|------|
-| 語系 | 伺服器 + `localStorage` 快取 | `lib/settings/store.ts`、`lib/ui/i18n.ts` |
+| 語系 | 伺服器 + `localStorage` 快取 | `lib/settings/store.ts`、`lib/ui/locale-store.ts` |
 | 主題 | 伺服器 + `localStorage` 快取 | `lib/settings/store.ts`、`lib/ui/theme.ts` |
 | 快速加入分類 | 伺服器 + `localStorage` 快取 | `lib/settings/store.ts`、`lib/ui/quick-add.ts` |
 | 浮動按鈕位置 | `localStorage` | `lib/ui/fab-position.ts` |
@@ -72,7 +76,7 @@ Deploy：Docker Compose → Next.js standalone container
 
 - 每個請求帶 `Authorization: Basic`，帳密來自 `QBITTORRENT_USERNAME`／`QBITTORRENT_PASSWORD`
 - `Origin`／`Referer` 須符合 CSRF（`lib/qb/qbittorrent.ts`）
-- Pause/Resume：先 `stop`/`start`，再 fallback `pause`/`resume`
+- Pause/Resume：先 `stop`/`start`，只有回 404（v4）時才改用 `pause`/`resume`
 
 ---
 

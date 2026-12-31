@@ -1,13 +1,18 @@
-import type { RssFeed } from "@/lib/qb/qbittorrent";
-import type { Torrent } from "@/lib/core/types";
+import { ApiError, toErrorCode } from "@/lib/api/errors";
+import type { RssFeed, Torrent } from "@/lib/core/types";
 
-async function parseError(res: Response): Promise<string> {
-  try {
-    const data = (await res.json()) as { error?: string };
-    return data.error || `Request failed (${res.status})`;
-  } catch {
-    return `Request failed (${res.status})`;
-  }
+/** Slightly longer than the server's own qBittorrent limit, so its error arrives first. */
+const REQUEST_TIMEOUT_MS = 20_000;
+
+async function responseError(res: Response): Promise<ApiError> {
+  const data = (await res.json().catch(() => null)) as {
+    error?: string;
+    code?: string;
+  } | null;
+  return new ApiError(
+    data?.error || `Request failed (${res.status})`,
+    toErrorCode(data?.code)
+  );
 }
 
 let onUnauthorized: (() => void) | null = null;
@@ -18,24 +23,30 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
 }
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
-    cache: "no-store",
-  });
-  if (res.status === 401) {
-    onUnauthorized?.();
-    throw new Error(await parseError(res));
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...init?.headers },
+      cache: "no-store",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (err) {
+    const timedOut = err instanceof Error && err.name === "TimeoutError";
+    throw new ApiError(
+      timedOut ? "Request timed out" : "Network request failed",
+      timedOut ? "timeout" : "network"
+    );
   }
   if (!res.ok) {
-    throw new Error(await parseError(res));
+    if (res.status === 401) onUnauthorized?.();
+    throw await responseError(res);
   }
-  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
 
-function joinHashes(hashes: string | string[]): string {
-  return Array.isArray(hashes) ? hashes.join("|") : hashes;
+function postJson(path: string, body: Record<string, unknown>) {
+  return api<void>(path, { method: "POST", body: JSON.stringify(body) });
 }
 
 export function fetchTorrents() {
@@ -49,59 +60,28 @@ export function fetchSnapshot() {
   );
 }
 
-export function pauseTorrent(hashes: string | string[]) {
-  return api<void>("/api/qb/pause", {
-    method: "POST",
-    body: JSON.stringify({ hashes: joinHashes(hashes) }),
-  });
+export function pauseTorrents(hashes: string[]) {
+  return postJson("/api/qb/pause", { hashes: hashes.join("|") });
 }
 
-export function resumeTorrent(hashes: string | string[]) {
-  return api<void>("/api/qb/resume", {
-    method: "POST",
-    body: JSON.stringify({ hashes: joinHashes(hashes) }),
-  });
+export function resumeTorrents(hashes: string[]) {
+  return postJson("/api/qb/resume", { hashes: hashes.join("|") });
 }
 
-export function deleteTorrent(
-  hashes: string | string[],
-  deleteFiles: boolean
-) {
-  return api<void>("/api/qb/delete", {
-    method: "POST",
-    body: JSON.stringify({ hashes: joinHashes(hashes), deleteFiles }),
-  });
+export function deleteTorrents(hashes: string[], deleteFiles: boolean) {
+  return postJson("/api/qb/delete", { hashes: hashes.join("|"), deleteFiles });
 }
 
-export function setTorrentCategory(
-  hashes: string | string[],
-  category: string
-) {
-  return api<void>("/api/qb/category", {
-    method: "POST",
-    body: JSON.stringify({ hashes: joinHashes(hashes), category }),
-  });
+export function setTorrentCategory(hashes: string[], category: string) {
+  return postJson("/api/qb/category", { hashes: hashes.join("|"), category });
 }
 
-export function addTorrentUrl(
-  urls: string,
-  category?: string
-) {
-  return api<void>("/api/qb/add", {
-    method: "POST",
-    body: JSON.stringify({ urls, category }),
-  });
+export function addTorrentUrl(urls: string, category?: string) {
+  return postJson("/api/qb/add", { urls, category });
 }
 
 export function fetchRssFeeds() {
   return api<{ feeds: RssFeed[] }>("/api/qb/rss");
-}
-
-function postJson(path: string, body: Record<string, unknown>) {
-  return api<void>(path, {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
 }
 
 export function addRssFeed(url: string, path?: string) {

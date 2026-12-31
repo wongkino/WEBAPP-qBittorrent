@@ -49,6 +49,30 @@ export function isPausedState(state: string): boolean {
   return PAUSED_STATES.has(state);
 }
 
+const ERROR_STATES = new Set(["error", "missingFiles"]);
+
+export type TorrentTone = "active" | "paused" | "done" | "error";
+
+/** What a row should convey at a glance. */
+export function torrentTone(torrent: {
+  state: string;
+  progress: number;
+}): TorrentTone {
+  if (ERROR_STATES.has(torrent.state)) return "error";
+  if (torrent.progress >= 1) return "done";
+  return isPausedState(torrent.state) ? "paused" : "active";
+}
+
+/** Feed dates arrive as RFC 2822 or ISO text. Unparseable values are shown as sent. */
+export function formatFeedDate(value: string, locale: Locale): string {
+  const time = Date.parse(value);
+  if (Number.isNaN(time)) return value;
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(time);
+}
+
 export type StatusFilter = "all" | "downloading" | "paused" | "completed";
 
 export const STATUS_FILTERS: StatusFilter[] = [
@@ -74,6 +98,18 @@ export function filterTorrents<T extends { state: string; progress: number }>(
 ): T[] {
   if (filter === "all") return torrents;
   return torrents.filter((torrent) => matchesStatusFilter(torrent, filter));
+}
+
+export function countByStatus(
+  torrents: { state: string; progress: number }[]
+): Record<StatusFilter, number> {
+  const counts = { all: 0, downloading: 0, paused: 0, completed: 0 };
+  for (const torrent of torrents) {
+    for (const filter of STATUS_FILTERS) {
+      if (matchesStatusFilter(torrent, filter)) counts[filter] += 1;
+    }
+  }
+  return counts;
 }
 
 export function stateLabel(

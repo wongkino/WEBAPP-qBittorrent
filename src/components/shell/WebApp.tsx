@@ -1,77 +1,76 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { LoginScreen } from "@/components/auth/LoginScreen";
 import { ServiceWorkerRegister } from "@/components/boot/ServiceWorkerRegister";
 import { QbDashboard } from "@/components/shell/QbDashboard";
+import { ErrorState } from "@/components/state/ErrorState";
 import { LoadingState } from "@/components/state/LoadingState";
-import { I18nProvider } from "@/components/ui/I18nProvider";
+import { I18nProvider, useI18n } from "@/components/ui/I18nProvider";
 import { setUnauthorizedHandler } from "@/lib/api/client";
 
-type AuthStatus = "loading" | "in" | "oidc" | "password" | "setup";
-type AuthMode = "oidc" | "password" | "setup" | "dev";
+type LoginMode = "oidc" | "password" | "setup";
+type AuthMode = LoginMode | "dev";
+type AuthStatus = "loading" | "error" | "in" | LoginMode;
+
+const SESSION_TIMEOUT_MS = 15_000;
+
+async function fetchSession(): Promise<{ mode: AuthMode; user: unknown }> {
+  const res = await fetch("/api/auth/session", {
+    cache: "no-store",
+    signal: AbortSignal.timeout(SESSION_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`Session check failed (${res.status})`);
+  return res.json();
+}
 
 function AuthGate() {
+  const { t } = useI18n();
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [devBypass, setDevBypass] = useState(false);
   const modeRef = useRef<AuthMode>("oidc");
 
+  const checkSession = useCallback(
+    () =>
+      fetchSession().then(
+        ({ mode, user }) => {
+          modeRef.current = mode;
+          setDevBypass(mode === "dev");
+          setStatus(user || mode === "dev" ? "in" : mode);
+        },
+        // Offline or server down. This is not the same as being signed out.
+        () => setStatus("error")
+      ),
+    []
+  );
+
   useEffect(() => {
-    let cancelled = false;
     setUnauthorizedHandler(() => {
-      if (!cancelled && modeRef.current !== "dev") {
-        setStatus(modeRef.current === "password" ? "password" : "oidc");
-      }
+      if (modeRef.current !== "dev") setStatus(modeRef.current);
     });
+    void checkSession();
+    return () => setUnauthorizedHandler(null);
+  }, [checkSession]);
 
-    void fetch("/api/auth/session", { cache: "no-store" })
-      .then(
-        (res) =>
-          res.json() as Promise<{
-            mode?: AuthMode;
-            user?: unknown;
-          }>
-      )
-      .then((data) => {
-        if (cancelled) return;
-        if (
-          data.mode === "password" ||
-          data.mode === "setup" ||
-          data.mode === "dev"
-        ) {
-          modeRef.current = data.mode;
-        } else {
-          modeRef.current = "oidc";
-        }
-        setDevBypass(data.mode === "dev");
-        if (data.user) setStatus("in");
-        else if (data.mode === "password") setStatus("password");
-        else if (data.mode === "setup") setStatus("setup");
-        else setStatus("oidc");
-      })
-      .catch(() => {
-        if (!cancelled) setStatus("oidc");
-      });
-
-    return () => {
-      cancelled = true;
-      setUnauthorizedHandler(null);
-    };
-  }, []);
-
-  if (status === "loading") {
+  if (status === "in") return <QbDashboard hideLogout={devBypass} />;
+  if (status === "loading" || status === "error") {
     return (
       <main className="shell shell--app">
-        <LoadingState />
+        {status === "loading" ? (
+          <LoadingState />
+        ) : (
+          <ErrorState
+            title={t("error.network")}
+            onRetry={() => {
+              setStatus("loading");
+              void checkSession();
+            }}
+          />
+        )}
       </main>
     );
   }
-  if (status === "setup") return <LoginScreen mode="setup" />;
-  if (status === "password") {
-    return <LoginScreen mode="password" onSuccess={() => setStatus("in")} />;
-  }
-  if (status === "oidc") return <LoginScreen mode="oidc" />;
-  return <QbDashboard hideLogout={devBypass} />;
+  return <LoginScreen mode={status} onSuccess={() => setStatus("in")} />;
 }
 
 export function WebApp() {

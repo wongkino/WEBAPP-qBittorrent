@@ -1,4 +1,5 @@
 import { PWA_CHROME_BOOT_SNIPPET, syncPwaChrome } from "@/lib/ui/pwa-chrome";
+import { syncSettings } from "@/lib/ui/settings-sync";
 
 export type AppTheme = "light" | "dark";
 
@@ -32,8 +33,5 @@ export function applyTheme(
   } catch {
     /* ignore */
   }
-  if (options?.syncServer === false) return;
-  void import("@/lib/ui/app-settings").then(({ persistRemoteSettings }) => {
-    persistRemoteSettings({ theme });
-  });
+  if (options?.syncServer !== false) syncSettings({ theme });
 }

@@ -1,15 +1,37 @@
+import type { ApiErrorCode } from "@/lib/api/errors";
 import { env } from "@/lib/core/env";
-import type { Torrent } from "@/lib/core/types";
+import type { RssArticle, RssFeed, Torrent } from "@/lib/core/types";
 
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+/** Without a limit, one stuck connection would hold a browser request open forever. */
+const QB_TIMEOUT_MS = 15_000;
+
+export class QBitError extends Error {
+  constructor(
+    message: string,
+    /** Status returned to the browser. */
+    readonly status: number,
+    readonly code: ApiErrorCode = "unknown",
+    /** Status qBittorrent answered with, when it answered at all. */
+    readonly upstreamStatus?: number
+  ) {
+    super(message);
+    this.name = "QBitError";
+  }
+}
 
 function getConfig() {
   const baseUrl = env("QBITTORRENT_URL")?.replace(/\/+$/, "");
   const username = env("QBITTORRENT_USERNAME");
   const password = env("QBITTORRENT_PASSWORD");
-  if (!baseUrl || !username || !password) {
-    throw new QBitError("qBittorrent is not configured", 500);
+  if (!baseUrl || !URL.canParse(baseUrl) || !username || !password) {
+    throw new QBitError(
+      "qBittorrent is not configured",
+      500,
+      "qb_not_configured"
+    );
   }
   return { baseUrl, username, password };
 }
@@ -18,68 +40,80 @@ function basicAuthHeader(username: string, password: string): string {
   return `Basic ${Buffer.from(`${username}:${password}`, "utf8").toString("base64")}`;
 }
 
-/** Strip default ports — qBittorrent CSRF compares Origin strictly. */
-function requestOrigin(baseUrl: string): string {
-  const url = new URL(baseUrl);
-  if (
-    (url.protocol === "https:" && url.port === "443") ||
-    (url.protocol === "http:" && url.port === "80")
-  ) {
-    url.port = "";
+function connectionError(err: unknown): QBitError {
+  if (err instanceof Error && err.name === "TimeoutError") {
+    return new QBitError("qBittorrent timed out", 504, "qb_timeout");
   }
-  return url.origin;
+  const cause = err instanceof Error ? (err.cause as { code?: string }) : null;
+  const detail =
+    cause?.code ?? (err instanceof Error ? err.message : "network error");
+  return new QBitError(
+    `Failed to reach qBittorrent (${detail})`,
+    502,
+    "qb_unreachable"
+  );
 }
 
-function qbHeaders(baseUrl: string, extra?: HeadersInit): Headers {
-  const { username, password } = getConfig();
-  const origin = requestOrigin(baseUrl);
-  const headers = new Headers(extra);
+/** Sends one request and returns the body. Every failure becomes a `QBitError`. */
+async function qbRequest(path: string, init: RequestInit = {}): Promise<string> {
+  const { baseUrl, username, password } = getConfig();
+  // URL.origin drops default ports, which qBittorrent's CSRF check compares strictly.
+  const origin = new URL(baseUrl).origin;
+  const headers = new Headers(init.headers);
   headers.set("Referer", `${origin}/`);
   headers.set("Origin", origin);
   headers.set("Authorization", basicAuthHeader(username, password));
   headers.set("User-Agent", USER_AGENT);
   headers.set("Accept", "text/plain, */*");
-  return headers;
-}
 
-async function qbFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  const { baseUrl } = getConfig();
-  const headers = qbHeaders(baseUrl, init.headers);
-  if (init.body instanceof FormData) {
-    headers.delete("Content-Type");
-  }
-
+  let res: Response;
+  let text: string;
   try {
-    return await fetch(`${baseUrl}${path}`, {
+    res = await fetch(`${baseUrl}${path}`, {
       ...init,
       headers,
       cache: "no-store",
+      signal: AbortSignal.timeout(QB_TIMEOUT_MS),
     });
+    text = await res.text();
   } catch (err) {
-    const detail = err instanceof Error ? err.message : "network error";
-    throw new QBitError(`Failed to reach qBittorrent (${detail})`, 502);
+    throw connectionError(err);
+  }
+
+  if (!res.ok) {
+    const denied = res.status === 401 || res.status === 403;
+    const detail = text.trim().slice(0, 120);
+    throw new QBitError(
+      `qBittorrent request failed (${res.status})${detail ? `: ${detail}` : ""}`,
+      502,
+      denied ? "qb_auth" : "unknown",
+      res.status
+    );
+  }
+  return text;
+}
+
+async function getJson<T>(path: string): Promise<T> {
+  const text = await qbRequest(path);
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new QBitError("qBittorrent returned an unexpected response", 502);
   }
 }
 
-async function postForm(
+function postForm(
   path: string,
   fields: Record<string, string>
-): Promise<void> {
-  const res = await qbFetch(path, {
+): Promise<string> {
+  return qbRequest(path, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(fields),
   });
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new QBitError(
-      `qBittorrent request failed (${res.status})${text ? `: ${text.slice(0, 120)}` : ""}`,
-      502
-    );
-  }
 }
 
-/** Prefer v5 stop/start; fall back to v4 pause/resume. */
+/** Prefer v5 stop/start; v4 answers 404 for those, so retry with pause/resume. */
 async function postWithFallback(
   primary: string,
   fallback: string,
@@ -88,11 +122,8 @@ async function postWithFallback(
   try {
     await postForm(primary, fields);
   } catch (err) {
-    try {
-      await postForm(fallback, fields);
-    } catch {
-      throw err;
-    }
+    if (!(err instanceof QBitError) || err.upstreamStatus !== 404) throw err;
+    await postForm(fallback, fields);
   }
 }
 
@@ -113,20 +144,15 @@ function projectTorrent(raw: RawTorrent): Torrent {
   };
 }
 
-async function fetchRawTorrents(): Promise<RawTorrent[]> {
-  const res = await qbFetch("/api/v2/torrents/info", { method: "GET" });
-  if (!res.ok) throw new QBitError("Failed to fetch torrents", 502);
-  return (await res.json()) as RawTorrent[];
-}
-
 export async function listTorrents(): Promise<Torrent[]> {
-  return (await fetchRawTorrents()).map(projectTorrent);
+  const raw = await getJson<RawTorrent[]>("/api/v2/torrents/info");
+  return raw.map(projectTorrent);
 }
 
 export async function listCategories(): Promise<string[]> {
-  const res = await qbFetch("/api/v2/torrents/categories", { method: "GET" });
-  if (!res.ok) throw new QBitError("Failed to fetch categories", 502);
-  const raw = (await res.json()) as Record<string, unknown>;
+  const raw = await getJson<Record<string, unknown>>(
+    "/api/v2/torrents/categories"
+  );
   return Object.keys(raw).sort((a, b) => a.localeCompare(b, "zh-Hant"));
 }
 
@@ -165,26 +191,16 @@ export async function addTorrent(
 ): Promise<void> {
   const fields: Record<string, string> = { urls };
   if (category) fields.category = category;
-  await postForm("/api/v2/torrents/add", fields);
+  // qBittorrent answers 200 with the body "Fails." when it refuses every link.
+  const result = await postForm("/api/v2/torrents/add", fields);
+  if (/^fails\.?$/i.test(result.trim())) {
+    throw new QBitError(
+      "qBittorrent did not accept the link",
+      422,
+      "add_rejected"
+    );
+  }
 }
-
-export type RssArticle = {
-  id: string;
-  title: string;
-  torrentUrl: string;
-  link: string;
-  date: string;
-  isRead: boolean;
-};
-
-export type RssFeed = {
-  path: string;
-  url: string;
-  title: string;
-  isLoading: boolean;
-  hasError: boolean;
-  articles: RssArticle[];
-};
 
 function isRssFeedNode(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -198,7 +214,7 @@ function projectArticle(raw: Record<string, unknown>): RssArticle {
     String(raw.link ?? "").trim();
   return {
     id: String(raw.id ?? raw.guid ?? raw.title ?? ""),
-    title: String(raw.title ?? "未命名"),
+    title: String(raw.title ?? ""),
     torrentUrl,
     link: String(raw.link ?? ""),
     date: String(raw.date ?? raw.pubDate ?? ""),
@@ -252,9 +268,9 @@ function flattenRssItems(
 }
 
 export async function listRssFeeds(): Promise<RssFeed[]> {
-  const res = await qbFetch("/api/v2/rss/items?withData=true", { method: "GET" });
-  if (!res.ok) throw new QBitError("Failed to fetch RSS items", 502);
-  const raw = (await res.json()) as Record<string, unknown>;
+  const raw = await getJson<Record<string, unknown>>(
+    "/api/v2/rss/items?withData=true"
+  );
   return flattenRssItems(raw).sort((a, b) =>
     a.path.localeCompare(b.path, "zh-Hant")
   );
@@ -281,13 +297,4 @@ export async function markRssArticleRead(
   const fields: Record<string, string> = { itemPath };
   if (articleId) fields.articleId = articleId;
   await postForm("/api/v2/rss/markAsRead", fields);
-}
-
-export class QBitError extends Error {
-  status: number;
-  constructor(message: string, status: number) {
-    super(message);
-    this.name = "QBitError";
-    this.status = status;
-  }
 }

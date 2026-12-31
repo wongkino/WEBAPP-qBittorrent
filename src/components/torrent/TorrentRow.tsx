@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import type { Torrent } from "@/lib/core/types";
+import { memo, useState } from "react";
 import { CategorySelect } from "@/components/torrent/CategorySelect";
+import type { TorrentAction } from "@/components/shell/useTorrents";
+import { IconButton } from "@/components/ui/IconButton";
 import { useI18n } from "@/components/ui/I18nProvider";
 import {
   ChevronRightIcon,
@@ -11,6 +12,7 @@ import {
   RemoveIcon,
   ResumeIcon,
 } from "@/components/ui/icons";
+import type { Torrent } from "@/lib/core/types";
 import {
   formatBytes,
   formatEta,
@@ -18,6 +20,7 @@ import {
   formatSpeed,
   isPausedState,
   stateLabel,
+  torrentTone,
 } from "@/lib/ui/format";
 
 type Props = {
@@ -27,28 +30,34 @@ type Props = {
   selected: boolean;
   selectionMode: boolean;
   onToggleSelect: (hash: string) => void;
-  onPause: (hash: string) => void;
-  onResume: (hash: string) => void;
-  onDelete: (hash: string, deleteFiles: boolean) => void;
-  onCategoryChange: (hash: string, category: string) => void;
+  onAction: (hashes: string[], action: TorrentAction) => void;
 };
 
-export function TorrentRow({
+/** Memoized: polling replaces the list every few seconds, but few rows change. */
+export const TorrentRow = memo(function TorrentRow({
   torrent,
   categories,
   busy,
   selected,
   selectionMode,
   onToggleSelect,
-  onPause,
-  onResume,
-  onDelete,
-  onCategoryChange,
+  onAction,
 }: Props) {
   const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
+  const { hash, name } = torrent;
   const paused = isPausedState(torrent.state);
-  const pct = Math.min(100, Math.max(0, torrent.progress * 100));
+  const tone = torrentTone(torrent);
+  const progress = formatProgress(torrent.progress);
+  const expanded = open && !selectionMode;
+  const moving = torrent.dlspeed > 0 || torrent.upspeed > 0;
+
+  const facts = [
+    tone === "done" ? null : progress,
+    torrent.size > 0 ? formatBytes(torrent.size) : null,
+    torrent.category || null,
+  ].filter((fact) => fact !== null);
+
   const categoryOptions =
     torrent.category && !categories.includes(torrent.category)
       ? [...categories, torrent.category].sort((a, b) =>
@@ -58,7 +67,9 @@ export function TorrentRow({
 
   return (
     <article
-      className={`list-row${selected ? " list-row--selected" : ""}${open ? " list-row--open" : ""}`}
+      className={`list-row${selected ? " list-row--selected" : ""}${
+        expanded ? " list-row--open" : ""
+      }`}
     >
       <div className="list-row__main">
         {selectionMode ? (
@@ -67,94 +78,90 @@ export function TorrentRow({
               type="checkbox"
               checked={selected}
               disabled={busy}
-              onChange={() => onToggleSelect(torrent.hash)}
+              aria-label={name}
+              onChange={() => onToggleSelect(hash)}
             />
           </label>
         ) : null}
 
         <button
           type="button"
-          className="list-row__body"
-          disabled={selectionMode}
-          onClick={() => setOpen((prev) => !prev)}
-          aria-expanded={open}
+          className="list-row__toggle"
+          disabled={selectionMode && busy}
+          // The checkbox already covers keyboard and screen readers in selection mode.
+          tabIndex={selectionMode ? -1 : undefined}
+          aria-expanded={selectionMode ? undefined : open}
+          onClick={() =>
+            selectionMode ? onToggleSelect(hash) : setOpen((prev) => !prev)
+          }
         >
-          <span className="list-row__title" title={torrent.name}>
-            {torrent.name}
+          <span className="list-row__body">
+            <span className="list-row__title" title={name}>
+              {name}
+            </span>
+            <span className="list-row__subtitle">
+              <span className={`list-row__state list-row__state--${tone}`}>
+                {stateLabel(torrent.state, locale)}
+              </span>
+              {facts.map((fact) => ` · ${fact}`)}
+            </span>
+            {moving ? (
+              <span className="list-row__meta">
+                {tone === "done" ? null : (
+                  <span>↓ {formatSpeed(torrent.dlspeed)}</span>
+                )}
+                <span>↑ {formatSpeed(torrent.upspeed)}</span>
+                {torrent.dlspeed > 0 ? (
+                  <span>ETA {formatEta(torrent.eta)}</span>
+                ) : null}
+              </span>
+            ) : null}
+            {tone === "done" ? null : (
+              <span className={`progress progress--${tone}`} aria-hidden="true">
+                <span className="progress__bar" style={{ width: progress }} />
+              </span>
+            )}
           </span>
-          <span className="list-row__subtitle">
-            {stateLabel(torrent.state, locale)}
-            {" · "}
-            {formatProgress(torrent.progress)}
-            {" · "}
-            {formatBytes(torrent.size)}
-          </span>
-          <span className="list-row__meta">
-            <span>↓ {formatSpeed(torrent.dlspeed)}</span>
-            <span>↑ {formatSpeed(torrent.upspeed)}</span>
-            <span>ETA {formatEta(torrent.eta)}</span>
-          </span>
-          <span
-            className="progress progress--thin"
-            aria-label={t("torrent.progress", {
-              progress: formatProgress(torrent.progress),
-            })}
-          >
-            <span className="progress__bar" style={{ width: `${pct}%` }} />
-          </span>
+          {selectionMode ? null : (
+            <span
+              className={`list-row__chevron${
+                open ? " list-row__chevron--open" : ""
+              }`}
+              aria-hidden="true"
+            >
+              <ChevronRightIcon size={16} />
+            </span>
+          )}
         </button>
 
-        <div className="list-row__trailing">
-          {!selectionMode ? (
-            paused ? (
-              <button
-                type="button"
-                className="btn btn--icon btn--sm btn--primary"
-                disabled={busy}
-                aria-label={t("torrent.resume")}
-                title={t("torrent.resume")}
-                onClick={() => onResume(torrent.hash)}
-              >
-                <ResumeIcon size={16} />
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn btn--icon btn--sm"
-                disabled={busy}
-                aria-label={t("torrent.pause")}
-                title={t("torrent.pause")}
-                onClick={() => onPause(torrent.hash)}
-              >
-                <PauseIcon size={16} />
-              </button>
-            )
-          ) : null}
-          <span
-            className={`list-row__chevron${open ? " list-row__chevron--open" : ""}`}
-            aria-hidden
+        {selectionMode ? null : (
+          <IconButton
+            label={paused ? t("torrent.resume") : t("torrent.pause")}
+            disabled={busy}
+            onClick={() =>
+              onAction([hash], { type: paused ? "resume" : "pause" })
+            }
           >
-            <ChevronRightIcon size={16} />
-          </span>
-        </div>
+            {paused ? <ResumeIcon size={16} /> : <PauseIcon size={16} />}
+          </IconButton>
+        )}
       </div>
 
-      {open && !selectionMode ? (
+      {expanded ? (
         <div className="list-row__detail">
           <div className="list-row__category">
-            <label
-              className="list-row__category-label"
-              htmlFor={`cat-${torrent.hash}`}
-            >
+            <label className="list-row__category-label" htmlFor={`cat-${hash}`}>
               {t("torrent.category")}
             </label>
             <CategorySelect
-              id={`cat-${torrent.hash}`}
+              id={`cat-${hash}`}
               value={torrent.category}
               categories={categoryOptions}
               disabled={busy}
               emptyLabel={t("add.noCategory")}
-              onChange={(category) => onCategoryChange(torrent.hash, category)}
+              onChange={(category) =>
+                onAction([hash], { type: "category", category })
+              }
             />
           </div>
           <div className="list-row__actions">
@@ -163,8 +170,8 @@ export function TorrentRow({
               className="btn btn--sm"
               disabled={busy}
               onClick={() => {
-                if (confirm(t("torrent.confirmRemove"))) {
-                  onDelete(torrent.hash, false);
+                if (window.confirm(t("torrent.confirmRemove", { name }))) {
+                  onAction([hash], { type: "delete", deleteFiles: false });
                 }
               }}
             >
@@ -176,8 +183,8 @@ export function TorrentRow({
               className="btn btn--sm btn--danger"
               disabled={busy}
               onClick={() => {
-                if (confirm(t("torrent.confirmDelete"))) {
-                  onDelete(torrent.hash, true);
+                if (window.confirm(t("torrent.confirmDelete", { name }))) {
+                  onAction([hash], { type: "delete", deleteFiles: true });
                 }
               }}
             >
@@ -189,4 +196,4 @@ export function TorrentRow({
       ) : null}
     </article>
   );
-}
+});

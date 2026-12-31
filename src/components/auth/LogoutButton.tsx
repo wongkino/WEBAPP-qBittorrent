@@ -18,7 +18,7 @@ export function LogoutButton() {
       onClick={() => {
         setBusy(true);
         void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
-          window.location.assign("/");
+          window.location.reload();
         });
       }}
     >

@@ -1,61 +1,27 @@
-import {
-  fetchAppSettings,
-  saveAppSettings,
-  type AppSettingsPayload,
-} from "@/lib/api/client";
-import {
-  persistLocale,
-  readStoredLocale,
-  type Locale,
-} from "@/lib/ui/i18n";
+import { fetchAppSettings, saveAppSettings } from "@/lib/api/client";
+import { readStoredLocale } from "@/lib/ui/i18n";
+import { setLocale } from "@/lib/ui/locale-store";
 import { readQuickAddCategory, writeQuickAddCategory } from "@/lib/ui/quick-add";
-import {
-  applyTheme,
-  readStoredTheme,
-  type AppTheme,
-} from "@/lib/ui/theme";
+import { applyTheme, readStoredTheme } from "@/lib/ui/theme";
 
 export const APP_SETTINGS_EVENT = "tg-dl-settings";
 
-function notifySettingsApplied() {
-  if (typeof window === "undefined") return;
-  window.dispatchEvent(new Event(APP_SETTINGS_EVENT));
-}
-
-export function persistRemoteSettings(patch: {
-  locale?: Locale | null;
-  theme?: AppTheme | null;
-  quickAddCategory?: string;
-}) {
-  void saveAppSettings(patch).catch(() => undefined);
-}
-
-function applyRemoteSettings(
-  remote: AppSettingsPayload,
-  setLocale: (locale: Locale) => void
-) {
-  if (remote.locale) {
-    persistLocale(remote.locale);
-    setLocale(remote.locale);
-  }
-  if (remote.theme) applyTheme(remote.theme, { syncServer: false });
-  writeQuickAddCategory(remote.quickAddCategory, { syncServer: false });
-  notifySettingsApplied();
-}
-
 /** Load server settings after login. Seed the server from this browser if empty. */
-export async function hydrateAppSettings(
-  setLocale: (locale: Locale) => void
-) {
+export async function hydrateAppSettings() {
   const remote = await fetchAppSettings();
-  if (remote.persisted) {
-    applyRemoteSettings(remote, setLocale);
+  if (!remote.persisted) {
+    await saveAppSettings({
+      locale: readStoredLocale(),
+      theme: readStoredTheme(),
+      quickAddCategory: readQuickAddCategory(),
+    });
     return;
   }
 
-  await saveAppSettings({
-    locale: readStoredLocale(),
-    theme: readStoredTheme(),
-    quickAddCategory: readQuickAddCategory(),
-  });
+  // These values came from the server, so do not send them back.
+  const local = { syncServer: false };
+  if (remote.locale) setLocale(remote.locale, local);
+  if (remote.theme) applyTheme(remote.theme, local);
+  writeQuickAddCategory(remote.quickAddCategory, local);
+  window.dispatchEvent(new Event(APP_SETTINGS_EVENT));
 }

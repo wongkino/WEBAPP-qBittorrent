@@ -168,14 +168,6 @@ export function DeleteFilesIcon(props: IconProps) {
   );
 }
 
-export function ClearIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M18 6 6 18M6 6l12 12" />
-    </Icon>
-  );
-}
-
 export function LogoutIcon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -231,17 +223,6 @@ export function PasteIcon(props: IconProps) {
   );
 }
 
-export function SelectAllIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <rect x="4" y="4" width="7" height="7" rx="1" />
-      <rect x="13" y="4" width="7" height="7" rx="1" />
-      <rect x="4" y="13" width="7" height="7" rx="1" />
-      <path d="m14 15.5 2 2 3.5-4" />
-    </Icon>
-  );
-}
-
 export function RssIcon({ filled, ...props }: IconProps) {
   if (filled) {
     return (
@@ -258,17 +239,6 @@ export function RssIcon({ filled, ...props }: IconProps) {
       <path d="M4 4a16 16 0 0 1 16 16" />
       <circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none" />
     </Icon>
-  );
-}
-
-export function EllipsisIcon({ filled, ...props }: IconProps) {
-  const r = filled ? 1.75 : 1.35;
-  return (
-    <FilledIcon {...props}>
-      <circle cx="6" cy="12" r={r} />
-      <circle cx="12" cy="12" r={r} />
-      <circle cx="18" cy="12" r={r} />
-    </FilledIcon>
   );
 }
 
@@ -311,6 +281,16 @@ export function OfflineIcon(props: IconProps) {
   );
 }
 
+export function AlertIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.5v5.5" />
+      <circle cx="12" cy="16.5" r="1" fill="currentColor" stroke="none" />
+    </Icon>
+  );
+}
+
 export function SpinnerIcon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -318,5 +298,3 @@ export function SpinnerIcon(props: IconProps) {
     </Icon>
   );
 }
-
-export type { IconProps };

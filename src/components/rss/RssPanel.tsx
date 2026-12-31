@@ -1,19 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  addRssFeed,
-  addTorrentUrl,
-  fetchRssFeeds,
-  markRssRead,
-  refreshRssFeed,
-  removeRssFeed,
-} from "@/lib/api/client";
-import type { RssFeed } from "@/lib/qb/qbittorrent";
-import { CategorySelect } from "@/components/torrent/CategorySelect";
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import type { ShowToast } from "@/components/shell/useToast";
 import { EmptyState } from "@/components/state/EmptyState";
-import { useI18n } from "@/components/ui/I18nProvider";
+import { ErrorState } from "@/components/state/ErrorState";
 import { LoadingState } from "@/components/state/LoadingState";
+import { CategorySelect } from "@/components/torrent/CategorySelect";
+import { useI18n } from "@/components/ui/I18nProvider";
+import { IconButton } from "@/components/ui/IconButton";
 import {
   AddIcon,
   ChevronLeftIcon,
@@ -23,96 +23,266 @@ import {
   RefreshIcon,
   RemoveIcon,
 } from "@/components/ui/icons";
-import { errMessage } from "@/lib/api/errors";
+import {
+  addRssFeed,
+  fetchRssFeeds,
+  markRssRead,
+  refreshRssFeed,
+  removeRssFeed,
+} from "@/lib/api/client";
+import { errorText } from "@/lib/api/errors";
+import type { RssArticle, RssFeed } from "@/lib/core/types";
+import { formatFeedDate } from "@/lib/ui/format";
+import type { MessageKey } from "@/lib/ui/i18n";
+import { resetPageScroll } from "@/lib/ui/page-scroll";
+
+/** qBittorrent fetches feeds in the background; check again while one is loading. */
+const FEED_LOADING_POLL_MS = 2500;
 
 type Props = {
   categories: string[];
-  onAdded?: () => void;
+  onAddTorrent: (urls: string, category: string) => Promise<void>;
+  showToast: ShowToast;
 };
 
-export function RssPanel({ categories, onAdded }: Props) {
-  const { t } = useI18n();
-  const [feeds, setFeeds] = useState<RssFeed[]>([]);
+export function RssPanel({ categories, onAddTorrent, showToast }: Props) {
+  const { t, locale } = useI18n();
+  /** null until the first successful load. */
+  const [feeds, setFeeds] = useState<RssFeed[] | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [pushed, setPushed] = useState(false);
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const lastIssued = useRef(0);
 
-  const selected = useMemo(
-    () => feeds.find((f) => f.path === selectedPath) ?? null,
-    [feeds, selectedPath]
-  );
+  const selected =
+    feeds?.find((feed) => feed.path === selectedPath) ?? feeds?.[0] ?? null;
 
-  const handleError = useCallback(
-    (err: unknown) => {
-      setError(errMessage(err, t("app.actionFailed")));
-    },
-    [t]
-  );
-
-  const reload = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const { feeds: next } = await fetchRssFeeds();
-      setFeeds(next);
-      setSelectedPath((prev) => {
-        if (prev && next.some((f) => f.path === prev)) return prev;
-        return next[0]?.path ?? null;
-      });
-    } catch (err) {
-      setError(errMessage(err, t("rss.loadFailed")));
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
+  /** Never rejects. The current list stays on screen while a new one loads. */
+  const load = useCallback(() => {
+    const id = ++lastIssued.current;
+    return fetchRssFeeds().then(
+      ({ feeds: next }) => {
+        if (id !== lastIssued.current) return;
+        setFeeds(next);
+        setLoadError(null);
+      },
+      (err: unknown) => {
+        if (id === lastIssued.current) setLoadError(err);
+      }
+    );
+  }, []);
 
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    void load();
+  }, [load]);
 
-  async function withBusy(action: () => Promise<void>, okMessage?: string) {
+  useEffect(() => {
+    if (!feeds?.some((feed) => feed.isLoading)) return;
+    const timer = window.setTimeout(() => void load(), FEED_LOADING_POLL_MS);
+    return () => window.clearTimeout(timer);
+  }, [feeds, load]);
+
+  async function withBusy(action: () => Promise<void>, done?: MessageKey) {
     setBusy(true);
-    setError(null);
-    setStatus(null);
     try {
       await action();
-      if (okMessage) setStatus(okMessage);
-      await reload();
+      if (done) showToast(t(done));
+      await load();
     } catch (err) {
-      handleError(err);
+      showToast(errorText(err, t, "app.actionFailed"), true);
     } finally {
       setBusy(false);
     }
   }
 
-  return (
-    <section className={`rss${pushed ? " rss--pushed" : ""}`}>
-      <p className="hint rss__intro">{t("rss.intro")}</p>
+  function handleAddFeed(event: FormEvent) {
+    event.preventDefault();
+    const feedUrl = url.trim();
+    if (!feedUrl) return;
+    void withBusy(async () => {
+      await addRssFeed(feedUrl, name.trim() || undefined);
+      setUrl("");
+      setName("");
+    }, "rss.added");
+  }
 
-      <form
-        className="rss__add"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const feedUrl = url.trim();
-          if (!feedUrl) return;
-          void withBusy(async () => {
-            await addRssFeed(feedUrl, name.trim() || undefined);
-            setUrl("");
-            setName("");
-          }, t("rss.added"));
-        }}
-      >
+  function handleRemoveFeed(feed: RssFeed) {
+    const label = feed.title || feed.path;
+    if (!window.confirm(t("rss.confirmRemove", { name: label }))) return;
+    void withBusy(async () => {
+      await removeRssFeed(feed.path);
+      setPushed(false);
+    }, "rss.removed");
+  }
+
+  function handleAddArticle(feed: RssFeed, article: RssArticle) {
+    void withBusy(async () => {
+      await onAddTorrent(article.torrentUrl, category);
+      if (article.id) {
+        await markRssRead(feed.path, article.id).catch(() => undefined);
+      }
+    }, "rss.addedDownload");
+  }
+
+  function renderFeeds() {
+    if (!feeds) {
+      return loadError ? (
+        <ErrorState
+          title={t("rss.loadFailed")}
+          hint={errorText(loadError, t, "rss.loadFailed")}
+          onRetry={() => void load()}
+        />
+      ) : (
+        <LoadingState label={t("rss.loading")} />
+      );
+    }
+    if (!selected) {
+      return (
+        <EmptyState
+          icon={<InboxIcon size={28} />}
+          title={t("rss.empty")}
+          hint={t("rss.emptyHint")}
+        />
+      );
+    }
+    return (
+      <div className="rss__layout">
+        <div className="rss__feeds">
+          <p className="settings-group__header">{t("rss.feedsSection")}</p>
+          <div className="inset-group">
+            {feeds.map((feed) => {
+              const unread = feed.articles.filter((a) => !a.isRead).length;
+              const active = feed.path === selected.path;
+              return (
+                <button
+                  key={feed.path}
+                  type="button"
+                  className={`list-row list-row--button${
+                    active ? " list-row--selected" : ""
+                  }`}
+                  aria-current={active ? "true" : undefined}
+                  onClick={() => {
+                    setSelectedPath(feed.path);
+                    setPushed(true);
+                    resetPageScroll();
+                  }}
+                >
+                  <span className="list-row__body">
+                    <span className="list-row__title">
+                      {feed.title || feed.path}
+                    </span>
+                    <span className="list-row__subtitle">
+                      {unread}/{feed.articles.length}
+                      {feed.hasError ? (
+                        <span className="list-row__state--error">
+                          {t("rss.errorTag")}
+                        </span>
+                      ) : null}
+                      {feed.isLoading ? t("rss.loadingTag") : ""}
+                    </span>
+                  </span>
+                  <span className="list-row__chevron" aria-hidden="true">
+                    <ChevronRightIcon size={16} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="rss__detail">
+          <div className="rss__detail-head">
+            <button
+              type="button"
+              className="btn btn--sm rss__back"
+              onClick={() => setPushed(false)}
+            >
+              <ChevronLeftIcon size={16} />
+              <span>{t("rss.back")}</span>
+            </button>
+            <div className="rss__detail-actions">
+              <IconButton
+                label={t("rss.refresh")}
+                disabled={busy}
+                onClick={() =>
+                  void withBusy(
+                    () => refreshRssFeed(selected.path),
+                    "rss.refreshed"
+                  )
+                }
+              >
+                <RefreshIcon />
+              </IconButton>
+              <IconButton
+                label={t("rss.remove")}
+                tone="danger"
+                disabled={busy}
+                onClick={() => handleRemoveFeed(selected)}
+              >
+                <RemoveIcon />
+              </IconButton>
+            </div>
+          </div>
+
+          <h2 className="rss__detail-title">
+            {selected.title || selected.path}
+          </h2>
+          <p className="hint rss__detail-url">
+            {selected.url || selected.path}
+          </p>
+
+          <p className="settings-group__header">{t("rss.articlesSection")}</p>
+
+          {selected.articles.length === 0 ? (
+            <p className="hint">{t("rss.noArticles")}</p>
+          ) : (
+            <ul className="inset-group rss__articles">
+              {selected.articles.map((article) => (
+                <li
+                  key={`${selected.path}:${article.id}:${article.title}`}
+                  className={`list-row${
+                    article.isRead ? " list-row--read" : ""
+                  }`}
+                >
+                  <div className="list-row__body">
+                    <p className="list-row__title">
+                      {article.title || t("rss.untitled")}
+                    </p>
+                    {article.date ? (
+                      <p className="list-row__subtitle">
+                        {formatFeedDate(article.date, locale)}
+                      </p>
+                    ) : null}
+                  </div>
+                  <IconButton
+                    label={t("rss.join")}
+                    disabled={busy || !article.torrentUrl}
+                    onClick={() => handleAddArticle(selected, article)}
+                  >
+                    <DownloadIcon size={16} />
+                  </IconButton>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <section className={`rss${pushed && selected ? " rss--pushed" : ""}`}>
+      <form className="rss__add" onSubmit={handleAddFeed}>
         <input
           className="input"
           value={url}
-          onChange={(e) => setUrl(e.target.value)}
+          onChange={(event) => setUrl(event.target.value)}
           placeholder={t("rss.urlPlaceholder")}
+          aria-label={t("rss.urlPlaceholder")}
           inputMode="url"
           autoCapitalize="off"
           disabled={busy}
@@ -120,8 +290,9 @@ export function RssPanel({ categories, onAdded }: Props) {
         <input
           className="input"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(event) => setName(event.target.value)}
           placeholder={t("rss.namePlaceholder")}
+          aria-label={t("rss.namePlaceholder")}
           disabled={busy}
         />
         <button
@@ -146,182 +317,22 @@ export function RssPanel({ categories, onAdded }: Props) {
             onChange={setCategory}
           />
         </label>
-        <button
-          type="button"
-          className="btn btn--icon btn--sm"
-          disabled={busy || loading}
-          aria-label={t("rss.reloadList")}
-          title={t("rss.reloadList")}
-          onClick={() => void reload()}
+        <IconButton
+          label={t("rss.reloadList")}
+          disabled={busy}
+          onClick={() => void withBusy(async () => undefined)}
         >
           <RefreshIcon />
-        </button>
+        </IconButton>
       </div>
 
-      {error ? <p className="error">{error}</p> : null}
-      {status ? <p className="rss__status">{status}</p> : null}
+      {feeds && loadError ? (
+        <p className="error" role="alert">
+          {errorText(loadError, t, "rss.loadFailed")}
+        </p>
+      ) : null}
 
-      {loading ? (
-        <LoadingState label={t("rss.loading")} />
-      ) : feeds.length === 0 ? (
-        <EmptyState
-          icon={<InboxIcon size={28} />}
-          title={t("rss.empty")}
-          hint={t("rss.emptyHint")}
-        />
-      ) : (
-        <div className="rss__layout">
-          <div className="rss__feeds">
-            <p className="settings-group__header">{t("rss.feedsSection")}</p>
-            <div className="inset-group">
-              {feeds.map((feed) => (
-                <button
-                  key={feed.path}
-                  type="button"
-                  className={`list-row list-row--button${selectedPath === feed.path ? " list-row--selected" : ""}`}
-                  onClick={() => {
-                    setSelectedPath(feed.path);
-                    setPushed(true);
-                  }}
-                  disabled={busy}
-                >
-                  <span className="list-row__body">
-                    <span className="list-row__title">
-                      {feed.title || feed.path}
-                    </span>
-                    <span className="list-row__subtitle">
-                      {feed.articles.filter((a) => !a.isRead).length}/
-                      {feed.articles.length}
-                      {feed.hasError ? t("rss.errorTag") : ""}
-                      {feed.isLoading ? t("rss.loadingTag") : ""}
-                    </span>
-                  </span>
-                  <span className="list-row__chevron" aria-hidden>
-                    <ChevronRightIcon size={16} />
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="rss__detail">
-            {selected ? (
-              <>
-                <div className="rss__detail-head">
-                  <button
-                    type="button"
-                    className="btn btn--sm rss__back"
-                    onClick={() => setPushed(false)}
-                  >
-                    <ChevronLeftIcon size={16} />
-                    <span>{t("rss.back")}</span>
-                  </button>
-                  <div className="rss__detail-actions">
-                    <button
-                      type="button"
-                      className="btn btn--icon btn--sm"
-                      disabled={busy}
-                      aria-label={t("rss.refresh")}
-                      title={t("rss.refresh")}
-                      onClick={() =>
-                        void withBusy(
-                          () => refreshRssFeed(selected.path),
-                          t("rss.refreshed")
-                        )
-                      }
-                    >
-                      <RefreshIcon />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn--icon btn--sm btn--danger"
-                      disabled={busy}
-                      aria-label={t("rss.remove")}
-                      title={t("rss.remove")}
-                      onClick={() => {
-                        if (
-                          !window.confirm(
-                            t("rss.confirmRemove", {
-                              name: selected.title || selected.path,
-                            })
-                          )
-                        ) {
-                          return;
-                        }
-                        void withBusy(async () => {
-                          await removeRssFeed(selected.path);
-                          setPushed(false);
-                        }, t("rss.removed"));
-                      }}
-                    >
-                      <RemoveIcon />
-                    </button>
-                  </div>
-                </div>
-
-                <h2 className="rss__detail-title">
-                  {selected.title || selected.path}
-                </h2>
-                <p className="hint rss__detail-url">
-                  {selected.url || selected.path}
-                </p>
-
-                <p className="settings-group__header">
-                  {t("rss.articlesSection")}
-                </p>
-
-                {selected.articles.length === 0 ? (
-                  <p className="hint">{t("rss.noArticles")}</p>
-                ) : (
-                  <ul className="inset-group rss__articles">
-                    {selected.articles.map((article) => (
-                      <li
-                        key={`${selected.path}:${article.id}:${article.title}`}
-                        className={`list-row${article.isRead ? " list-row--muted" : ""}`}
-                      >
-                        <div className="list-row__body">
-                          <p className="list-row__title">{article.title}</p>
-                          {article.date ? (
-                            <p className="list-row__subtitle">{article.date}</p>
-                          ) : null}
-                        </div>
-                        <div className="list-row__trailing">
-                          <button
-                            type="button"
-                            className="btn btn--icon btn--sm btn--primary"
-                            disabled={busy || !article.torrentUrl}
-                            aria-label={t("rss.join")}
-                            title={t("rss.join")}
-                            onClick={() =>
-                              void withBusy(async () => {
-                                await addTorrentUrl(
-                                  article.torrentUrl,
-                                  category.trim() || undefined
-                                );
-                                if (article.id) {
-                                  await markRssRead(
-                                    selected.path,
-                                    article.id
-                                  ).catch(() => undefined);
-                                }
-                                onAdded?.();
-                              }, t("rss.addedDownload"))
-                            }
-                          >
-                            <DownloadIcon size={16} />
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </>
-            ) : (
-              <p className="hint">{t("rss.pickFeed")}</p>
-            )}
-          </div>
-        </div>
-      )}
+      {renderFeeds()}
     </section>
   );
 }

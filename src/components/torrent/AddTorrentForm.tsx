@@ -1,22 +1,18 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { useState, type FormEvent } from "react";
 import { CategorySelect } from "@/components/torrent/CategorySelect";
 import { useI18n } from "@/components/ui/I18nProvider";
 import { AddIcon, PasteIcon } from "@/components/ui/icons";
+import { errorText } from "@/lib/api/errors";
+import { readClipboardText } from "@/lib/ui/clipboard";
+import { hasTorrentSource } from "@/lib/ui/quick-add";
 
 type Props = {
   categories: string[];
   onSubmit: (urls: string, category: string) => Promise<void>;
   onSuccess?: () => void;
 };
-
-async function readClipboardText(clipboardFailed: string): Promise<string> {
-  if (navigator.clipboard?.readText) {
-    return (await navigator.clipboard.readText()).trim();
-  }
-  throw new Error(clipboardFailed);
-}
 
 export function AddTorrentForm({ categories, onSubmit, onSuccess }: Props) {
   const { t } = useI18n();
@@ -29,24 +25,20 @@ export function AddTorrentForm({ categories, onSubmit, onSuccess }: Props) {
   async function handlePaste() {
     setPasting(true);
     setError(null);
-    try {
-      const text = await readClipboardText(t("add.clipboardFailed"));
-      if (!text) {
-        setError(t("add.clipboardEmpty"));
-        return;
-      }
-      setValue(text);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("add.pasteFailed"));
-    } finally {
-      setPasting(false);
-    }
+    const text = await readClipboardText();
+    if (text) setValue(text);
+    else setError(t(text === null ? "add.clipboardFailed" : "add.clipboardEmpty"));
+    setPasting(false);
   }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     const urls = value.trim();
     if (!urls) return;
+    if (!hasTorrentSource(urls)) {
+      setError(t("add.noLink"));
+      return;
+    }
 
     setSubmitting(true);
     setError(null);
@@ -55,7 +47,7 @@ export function AddTorrentForm({ categories, onSubmit, onSuccess }: Props) {
       setValue("");
       onSuccess?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("add.failed"));
+      setError(errorText(err, t, "add.failed"));
     } finally {
       setSubmitting(false);
     }
@@ -66,18 +58,19 @@ export function AddTorrentForm({ categories, onSubmit, onSuccess }: Props) {
   const pasteLabel = pasting ? t("add.pasting") : t("add.paste");
 
   return (
-    <form className="add-form add-form--sheet" onSubmit={handleSubmit}>
+    <form className="add-form add-form--sheet" onSubmit={(event) => void handleSubmit(event)}>
       <div className="add-form__header">
-        <span className="add-form__label">{t("add.paste")}</span>
+        <label className="add-form__label" htmlFor="torrent-url">
+          {t("add.urls")}
+        </label>
         <button
           type="button"
-          className="btn btn--icon btn--sm"
+          className="btn btn--sm toolbar__button"
           disabled={busy}
-          aria-label={pasteLabel}
-          title={pasteLabel}
           onClick={() => void handlePaste()}
         >
-          <PasteIcon />
+          <PasteIcon size={16} />
+          <span>{pasteLabel}</span>
         </button>
       </div>
       <textarea
@@ -103,7 +96,11 @@ export function AddTorrentForm({ categories, onSubmit, onSuccess }: Props) {
         }
         onChange={setCategory}
       />
-      {error ? <p className="error">{error}</p> : null}
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
       <button
         type="submit"
         className="btn btn--primary add-form__submit"

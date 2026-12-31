@@ -10,7 +10,11 @@ import {
   SortDescIcon,
 } from "@/components/ui/icons";
 import type { SortDir, SortKey } from "@/lib/core/types";
-import { STATUS_FILTERS, type StatusFilter } from "@/lib/ui/format";
+import {
+  nextStatusFilter,
+  STATUS_FILTERS,
+  type StatusFilter,
+} from "@/lib/ui/format";
 
 const SORT_KEYS: SortKey[] = ["added_on", "name", "progress", "size", "eta"];
 
@@ -65,23 +69,26 @@ export function ListToolbar({
 
   return (
     <div className="toolbar">
-      <div className="filter-chips" role="group" aria-label={t("filter.label")}>
-        {STATUS_FILTERS.map((filter) => {
-          const active = statusFilter === filter;
-          return (
-            <button
-              key={filter}
-              type="button"
-              aria-pressed={active}
-              className={`filter-chip${active ? " filter-chip--active" : ""}`}
-              onClick={() => onStatusFilterChange(filter)}
-            >
-              {t(`filter.${filter}`)}
-              <span className="filter-chip__count">{counts[filter]}</span>
-            </button>
-          );
-        })}
-      </div>
+      <button
+        type="button"
+        className={`filter-chip${
+          statusFilter === "all" ? "" : " filter-chip--active"
+        }`}
+        aria-label={`${t("filter.label")} ${t(`filter.${statusFilter}`)} ${counts[statusFilter]}`}
+        onClick={() => onStatusFilterChange(nextStatusFilter(statusFilter))}
+      >
+        {/* Every option is laid out, so the width stays put while tapping through. */}
+        {STATUS_FILTERS.map((filter) => (
+          <span
+            key={filter}
+            className="filter-chip__option"
+            hidden={filter !== statusFilter}
+          >
+            {t(`filter.${filter}`)}
+            <span className="filter-chip__count">{counts[filter]}</span>
+          </span>
+        ))}
+      </button>
 
       <div className="toolbar__actions">
         {counts.completed > 0 && !selectionMode ? (

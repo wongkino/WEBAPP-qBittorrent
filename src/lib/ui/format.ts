@@ -82,6 +82,12 @@ export const STATUS_FILTERS: StatusFilter[] = [
   "completed",
 ];
 
+/** The status button steps through the filters in order and wraps around. */
+export function nextStatusFilter(current: StatusFilter): StatusFilter {
+  const index = STATUS_FILTERS.indexOf(current);
+  return STATUS_FILTERS[(index + 1) % STATUS_FILTERS.length];
+}
+
 export function matchesStatusFilter(
   torrent: { state: string; progress: number },
   filter: StatusFilter

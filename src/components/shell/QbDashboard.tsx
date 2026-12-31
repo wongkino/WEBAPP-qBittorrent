@@ -199,7 +199,7 @@ export function QbDashboard({ hideLogout = false }: { hideLogout?: boolean }) {
     const target = event.target as Element;
     swipeStart.current =
       event.pointerType === "mouse" ||
-      target.closest("input, textarea, select, .filter-chips")
+      target.closest("input, textarea, select")
         ? null
         : { x: event.clientX, y: event.clientY };
     ptr.handlers.onPointerDown(event);

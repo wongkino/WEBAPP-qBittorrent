@@ -1046,24 +1046,10 @@ html[data-standalone] .app-tab-bar__label {
   color: var(--accent);
 }
 
-.filter-chips {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.filter-chips::-webkit-scrollbar {
-  display: none;
-}
-
 .filter-chip {
   appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+  display: inline-grid;
+  place-items: center;
   flex-shrink: 0;
   min-height: 36px;
   padding: 6px 12px;
@@ -1078,14 +1064,20 @@ html[data-standalone] .app-tab-bar__label {
   transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
 }
 
-/* The row clips overflow, so keep the focus ring inside */
-.filter-chip:focus-visible {
-  outline-offset: -2px;
-}
-
 .filter-chip--active {
   background: color-mix(in srgb, var(--accent) 16%, var(--bg-secondary));
   color: var(--accent);
+}
+
+.filter-chip__option {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.filter-chip__option[hidden] {
+  visibility: hidden;
 }
 
 .filter-chip__count {
